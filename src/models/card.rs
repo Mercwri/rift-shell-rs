@@ -302,6 +302,9 @@ impl Card {
 /// they're named after. Legends and signature cards carry that name as one of
 /// their tags (alongside region or trait tags like "Yordle"), so a tag that
 /// names a champion unit links them.
+///
+/// A legend's own name is only its title ("Gloomist"), so its display name
+/// gains the champion in front, as the cards are known: "Vex, Gloomist".
 pub fn link_champions(cards: &mut [Card]) {
     let champions: std::collections::HashSet<String> = cards
         .iter()
@@ -316,6 +319,11 @@ pub fn link_champions(cards: &mut [Card]) {
         } else {
             None
         };
+        if card.is_legend()
+            && let Some(champion) = &card.champion
+        {
+            card.display_name = format!("{champion}, {}", card.display_name);
+        }
     }
 }
 

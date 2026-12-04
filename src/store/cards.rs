@@ -198,13 +198,18 @@ impl Store {
     }
 
     /// The code of the card named `name` (ignoring case): its standard
-    /// printing in the earliest set, else any printing.
+    /// printing in the earliest set, else any printing. A legend matches by
+    /// its full name ("Vex, Gloomist") or just its title ("Gloomist").
     pub fn find_card_by_name(&self, name: &str) -> Result<Option<String>> {
         self.conn
             .query_row(
                 "SELECT c.card_code FROM cards c LEFT JOIN card_sets s ON s.code = c.set_code \
-                 WHERE c.display_name = ? COLLATE NOCASE \
-                 ORDER BY (c.alternate_art OR c.signature_print OR c.overnumbered), \
+                 WHERE c.display_name = ?1 COLLATE NOCASE \
+                 OR (c.champion IS NOT NULL AND c.name = ?1 COLLATE NOCASE \
+                     AND EXISTS (SELECT 1 FROM card_types t \
+                                 WHERE t.card_code = c.card_code AND t.type = 'Legend')) \
+                 ORDER BY c.display_name = ?1 COLLATE NOCASE DESC, \
+                 (c.alternate_art OR c.signature_print OR c.overnumbered), \
                  s.sort_order, c.collector_number LIMIT 1",
                 [name],
                 |r| r.get(0),

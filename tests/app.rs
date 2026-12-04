@@ -249,7 +249,8 @@ fn full_workflow() {
     d.key("enter");
     assert!(d.status().contains("/Kai'Sa"));
     d.show("search 'Kai'Sa'");
-    assert!(d.status().contains("1:6"), "{}", d.status());
+    // Five Kai'Sa units, a signature spell, and the legend named for her.
+    assert!(d.status().contains("1:7"), "{}", d.status());
     d.key("esc");
     assert!(!d.status().contains("/Kai"));
 

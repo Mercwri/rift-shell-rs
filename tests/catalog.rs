@@ -72,3 +72,17 @@ fn printings_are_separate_records() {
     assert!(sig.printing.signature && sig.printing.overnumbered);
     assert!(sig.is_legend());
 }
+
+#[test]
+fn legends_are_named_with_their_champion() {
+    let cat = catalog();
+    let vex = cat.by_code("UNL-193/219").unwrap();
+    assert_eq!(vex.name, "Gloomist");
+    assert_eq!(vex.display_name, "Vex, Gloomist");
+    let starter = cat.by_code("OGS-017/024").unwrap();
+    assert_eq!(starter.display_name, "Annie, Dark Child - Starter");
+    // Every legend has a champion to be named after.
+    for c in cat.cards.iter().filter(|c| c.is_legend()) {
+        assert!(c.champion.is_some(), "{} has no champion", c.public_code);
+    }
+}

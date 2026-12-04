@@ -209,6 +209,16 @@ mod tests {
         assert_eq!(scorcher.image.artists, vec!["B", "C"]);
         assert_eq!(store.get_all_sets().unwrap()[0].name, "Origins");
         assert_eq!(store.get_all_champions().unwrap(), vec!["Kai'Sa"]);
+        assert_eq!(legend.display_name, "Kai'Sa, Daughter of the Void");
+        // Decklists may name a legend in full or by its title alone.
+        for name in ["kai'sa, daughter of the void", "Daughter of the Void"] {
+            assert_eq!(
+                store.find_card_by_name(name).unwrap().as_deref(),
+                Some("OGN-247/298"),
+                "{name}"
+            );
+        }
+        assert_eq!(store.find_card_by_name("Blazing").unwrap(), None);
 
         let query = |filter: CardFilter| {
             store
