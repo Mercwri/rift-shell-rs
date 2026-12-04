@@ -85,7 +85,7 @@ const SPECS: &[Spec] = &[
         7,
         Arg::Json,
         "[path]",
-        "Load card data (default: the card data submodule)",
+        "Load card data (default: data/cards.json)",
     ),
     spec(
         "updatecards",

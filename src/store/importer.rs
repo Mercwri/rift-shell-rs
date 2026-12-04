@@ -7,7 +7,7 @@ use super::Store;
 use crate::models::Catalog;
 
 impl Store {
-    /// Reads a `riftbound-card-data` snapshot and upserts every card into the
+    /// Reads a card data snapshot (see [`crate::models::Snapshot`]) and upserts every card into the
     /// database. Existing cards with the same code are updated in place.
     pub fn import_cards_from_json(&mut self, path: impl AsRef<Path>) -> Result<usize> {
         let catalog = Catalog::load(path)?;

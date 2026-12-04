@@ -1002,7 +1002,7 @@ fn scroll_percent(top: usize, height: usize, total: usize) -> String {
 
 /// The card data `:importcards` loads: `arg` if given (with `~` expanded,
 /// relative to `cwd`), else the last file imported, else [`CARDS_PATH`]
-/// (the card data submodule) under `cwd`, else `cards.json` in the app's
+/// (the repository's snapshot) under `cwd`, else `cards.json` in the app's
 /// data directory.
 fn cards_path(
     arg: &str,

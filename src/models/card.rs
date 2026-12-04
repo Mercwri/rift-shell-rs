@@ -550,7 +550,7 @@ pub struct Catalog {
 
 impl From<Snapshot> for Catalog {
     /// Turns each record into a [`Card`], corrects Riot's known errors (see
-    /// [`apply_corrections`]) and links champions.
+    /// [`corrections`](crate::models::corrections)) and links champions.
     fn from(s: Snapshot) -> Catalog {
         let mut cards: Vec<Card> = s.cards.into_iter().map(Card::from).collect();
         apply_corrections(&mut cards);
