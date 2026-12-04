@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use crate::models::{Card, CardFilter, CardSet, Deck, ValidationResult};
+use crate::models::{Board, Card, CardFilter, CardSet, Deck, ValidationResult};
 
 /// Results are carried as display-ready error strings (`"context: cause"`).
 pub type MsgResult<T> = Result<T, String>;
@@ -40,8 +40,16 @@ pub enum Msg {
     },
     FilterApplied(CardFilter),
     SetsLoaded(MsgResult<Vec<CardSet>>),
-    AddToDeck(String),
-    RemoveFromDeck(String),
+    /// Add a copy of the card with this code to `board`.
+    AddToDeck {
+        code: String,
+        board: Board,
+    },
+    /// Remove a copy of the card with this code from `board`.
+    RemoveFromDeck {
+        code: String,
+        board: Board,
+    },
     /// A card's art finished downloading (or failed; the placeholder shows).
     ImageReady(String),
 
@@ -61,7 +69,7 @@ pub enum Msg {
     },
     DeckCloned(MsgResult<Deck>),
     Exported(MsgResult<ExportOutcome>),
-    DeckImported(MsgResult<crate::ui::decks::Imported>),
+    DeckImported(MsgResult<String>),
 
     // ── Analysis ────────────────────────────────────────────────────────
     AnalysisCardsLoaded(MsgResult<HashMap<String, Card>>),
@@ -97,7 +105,7 @@ pub enum PromptKind {
         id: String,
     },
     Clone {
-        deck: Deck,
+        deck: Box<Deck>,
     },
     /// A y/n question: answered by a single key.
     ConfirmDelete {

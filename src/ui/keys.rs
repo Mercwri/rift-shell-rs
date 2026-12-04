@@ -203,6 +203,8 @@ pub mod library {
     pub const SCROLL_UP: Binding = Binding(&["ctrl+y"]);
     pub const ADD: Binding = Binding(&["enter", "a", "+", "ctrl+a"]);
     pub const REMOVE: Binding = Binding(&["x", "-", "delete", "backspace", "ctrl+x"]);
+    pub const SIDEBOARD_ADD: Binding = Binding(&["s"]);
+    pub const SIDEBOARD_REMOVE: Binding = Binding(&["S"]);
     pub const FOCUS_LIST: Binding = Binding(&["h", "left", "ctrl+w h"]);
     pub const FOCUS_DECK: Binding = Binding(&["l", "right", "ctrl+w l"]);
     pub const FOCUS_SWAP: Binding = Binding(&["ctrl+w w", "ctrl+w ctrl+w"]);

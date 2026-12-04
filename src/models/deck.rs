@@ -18,18 +18,44 @@ impl DeckEntry {
     }
 }
 
-/// A constructed deck. Every card lives in one entry list; which part of the
-/// deck it belongs to follows from its type (see [`Zone`]).
+/// A constructed deck: the chosen champion, the entries (whose part of the
+/// deck follows from their type, see [`Zone`]) and the sideboard.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Deck {
     /// Empty until the deck is first saved (or assigned by [`Deck::new`]).
     pub id: String,
     pub name: String,
     pub description: String,
+    /// The chosen champion's code: one copy of a champion unit of the
+    /// legend's champion, set aside at the start of a game. It's part of
+    /// the main deck (it counts toward its size and the copy limit) but
+    /// kept out of `entries`. Other copies of it, and other champion units,
+    /// are ordinary entries.
+    pub champion: Option<String>,
     /// Ordered as the player arranged them.
     pub entries: Vec<DeckEntry>,
+    /// Cards swapped in between games. Not part of the deck's zones.
+    pub sideboard: Vec<DeckEntry>,
     pub created_at: Option<DateTime<Utc>>,
     pub updated_at: Option<DateTime<Utc>>,
+}
+
+/// Where in a deck a copy of a card goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Board {
+    /// The chosen champion.
+    Champion,
+    /// The entries: legend, main deck, battlefields and runes.
+    Main,
+    Sideboard,
+}
+
+/// One row of a deck as it's shown: a card, how many, and where.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Slot {
+    pub card_code: String,
+    pub quantity: i32,
+    pub board: Board,
 }
 
 /// Cards in the main deck, counting the chosen champion.
@@ -41,6 +67,8 @@ pub const RUNE_DECK_SIZE: i32 = 12;
 pub const BATTLEFIELD_COUNT: i32 = 3;
 /// Signature cards allowed in total.
 pub const MAX_SIGNATURE_CARDS: i32 = 3;
+/// Cards a sideboard may hold.
+pub const SIDEBOARD_MAX: i32 = 10;
 /// Cards in an opening hand.
 pub const OPENING_HAND: usize = 4;
 
@@ -103,59 +131,159 @@ impl Deck {
         }
     }
 
+    /// Cards in the deck, the chosen champion included and the sideboard
+    /// not.
     pub fn total_cards(&self) -> i32 {
-        self.entries.iter().map(|e| e.quantity).sum()
+        i32::from(self.champion.is_some()) + self.entries.iter().map(|e| e.quantity).sum::<i32>()
     }
 
+    /// Copies of a card in the deck, the chosen champion included.
     pub fn card_count(&self, card_code: &str) -> i32 {
-        self.entries
-            .iter()
-            .find(|e| e.card_code == card_code)
-            .map_or(0, |e| e.quantity)
+        i32::from(self.champion.as_deref() == Some(card_code)) + count(&self.entries, card_code)
     }
 
-    /// Cards in `zone`, given the deck's cards by code. Cards that aren't in
-    /// `cards` count toward the main deck.
+    /// Copies of a card in the sideboard.
+    pub fn sideboard_count(&self, card_code: &str) -> i32 {
+        count(&self.sideboard, card_code)
+    }
+
+    pub fn sideboard_total(&self) -> i32 {
+        self.sideboard.iter().map(|e| e.quantity).sum()
+    }
+
+    /// The deck's cards outside the sideboard, as entries: the chosen
+    /// champion first.
+    pub fn main_entries(&self) -> Vec<DeckEntry> {
+        let mut out: Vec<DeckEntry> = self
+            .champion
+            .iter()
+            .map(|c| DeckEntry::new(c.clone(), 1))
+            .collect();
+        out.extend(self.entries.iter().cloned());
+        out
+    }
+
+    /// Every row of the deck: the chosen champion, the entries, then the
+    /// sideboard.
+    pub fn slots(&self) -> Vec<Slot> {
+        let slot = |board: Board| {
+            move |e: &DeckEntry| Slot {
+                card_code: e.card_code.clone(),
+                quantity: e.quantity,
+                board,
+            }
+        };
+        let mut out: Vec<Slot> = self
+            .champion
+            .iter()
+            .map(|c| Slot {
+                card_code: c.clone(),
+                quantity: 1,
+                board: Board::Champion,
+            })
+            .collect();
+        out.extend(self.entries.iter().map(slot(Board::Main)));
+        out.extend(self.sideboard.iter().map(slot(Board::Sideboard)));
+        out
+    }
+
+    /// Cards in `zone`, the chosen champion counting toward the main deck,
+    /// given the deck's cards by code. Cards that aren't in `cards` count
+    /// toward the main deck.
     pub fn zone_count(&self, zone: Zone, cards: &std::collections::HashMap<String, Card>) -> i32 {
-        self.entries
+        self.main_entries()
             .iter()
             .filter(|e| cards.get(&e.card_code).map_or(Zone::Main, Zone::of) == zone)
             .map(|e| e.quantity)
             .sum()
     }
 
-    /// Adds one copy, returning the new quantity.
+    /// Adds one copy to the entries, returning its new quantity there.
     pub fn add_card(&mut self, card_code: &str) -> i32 {
-        if let Some(e) = self.entries.iter_mut().find(|e| e.card_code == card_code) {
-            e.quantity += 1;
-            return e.quantity;
-        }
-        self.entries.push(DeckEntry::new(card_code, 1));
-        1
+        add(&mut self.entries, card_code)
     }
 
-    /// Removes one copy, returning the new quantity (0 once the entry is gone).
+    /// Removes one copy from the deck: from the entries while there are any
+    /// there, then the chosen champion. Returns the copies left in the deck.
     pub fn remove_card(&mut self, card_code: &str) -> i32 {
-        let Some(i) = self.entries.iter().position(|e| e.card_code == card_code) else {
-            return 0;
-        };
-        if self.entries[i].quantity <= 1 {
-            self.entries.remove(i);
-            return 0;
+        if count(&self.entries, card_code) > 0 {
+            remove(&mut self.entries, card_code);
+        } else if self.champion.as_deref() == Some(card_code) {
+            self.champion = None;
         }
-        self.entries[i].quantity -= 1;
-        self.entries[i].quantity
+        self.card_count(card_code)
     }
 
-    /// Codes of the deck's cards, in deck order, without duplicates or
-    /// zero-quantity entries.
+    /// Adds one copy to `board`. On [`Board::Champion`], the card becomes
+    /// the chosen champion, the old one moving to the entries.
+    pub fn add_to(&mut self, board: Board, card_code: &str) {
+        match board {
+            Board::Main => {
+                add(&mut self.entries, card_code);
+            }
+            Board::Sideboard => {
+                add(&mut self.sideboard, card_code);
+            }
+            Board::Champion => {
+                if let Some(old) = self.champion.replace(card_code.to_string()) {
+                    add(&mut self.entries, &old);
+                }
+            }
+        }
+    }
+
+    /// Removes one copy from `board`.
+    pub fn remove_from(&mut self, board: Board, card_code: &str) {
+        match board {
+            Board::Main => {
+                self.remove_card(card_code);
+            }
+            Board::Sideboard => remove(&mut self.sideboard, card_code),
+            Board::Champion => {
+                if self.champion.as_deref() == Some(card_code) {
+                    self.champion = None;
+                }
+            }
+        }
+    }
+
+    /// Codes of the deck's cards, the sideboard's included, in deck order,
+    /// without duplicates or zero-quantity entries.
     pub fn unique_codes(&self) -> Vec<String> {
         let mut seen = std::collections::HashSet::new();
-        self.entries
-            .iter()
-            .filter(|e| e.quantity > 0 && seen.insert(e.card_code.as_str()))
-            .map(|e| e.card_code.clone())
+        self.slots()
+            .into_iter()
+            .filter(|s| s.quantity > 0 && seen.insert(s.card_code.clone()))
+            .map(|s| s.card_code)
             .collect()
+    }
+}
+
+fn count(entries: &[DeckEntry], card_code: &str) -> i32 {
+    entries
+        .iter()
+        .filter(|e| e.card_code == card_code)
+        .map(|e| e.quantity)
+        .sum()
+}
+
+fn add(entries: &mut Vec<DeckEntry>, card_code: &str) -> i32 {
+    if let Some(e) = entries.iter_mut().find(|e| e.card_code == card_code) {
+        e.quantity += 1;
+        return e.quantity;
+    }
+    entries.push(DeckEntry::new(card_code, 1));
+    1
+}
+
+fn remove(entries: &mut Vec<DeckEntry>, card_code: &str) {
+    let Some(i) = entries.iter().position(|e| e.card_code == card_code) else {
+        return;
+    };
+    if entries[i].quantity <= 1 {
+        entries.remove(i);
+    } else {
+        entries[i].quantity -= 1;
     }
 }
 
@@ -217,5 +345,41 @@ mod tests {
         assert_eq!(d.card_count("A"), 0);
         assert_eq!(d.entries, vec![DeckEntry::new("B", 1)]);
         assert_eq!(d.remove_card("missing"), 0);
+    }
+
+    #[test]
+    fn champion_and_sideboard() {
+        let mut d = Deck::default();
+        d.add_to(Board::Champion, "C");
+        d.add_card("C");
+        d.add_to(Board::Sideboard, "C");
+        d.add_to(Board::Sideboard, "S");
+        assert_eq!(d.card_count("C"), 2);
+        assert_eq!(d.sideboard_count("C"), 1);
+        assert_eq!(d.total_cards(), 2);
+        assert_eq!(d.sideboard_total(), 2);
+        assert_eq!(d.unique_codes(), ["C", "S"]);
+        let boards: Vec<Board> = d.slots().iter().map(|s| s.board).collect();
+        assert_eq!(
+            boards,
+            [
+                Board::Champion,
+                Board::Main,
+                Board::Sideboard,
+                Board::Sideboard
+            ]
+        );
+        // Removing takes the entry copy before the chosen champion.
+        assert_eq!(d.remove_card("C"), 1);
+        assert_eq!(d.champion.as_deref(), Some("C"));
+        assert_eq!(d.remove_card("C"), 0);
+        assert_eq!(d.champion, None);
+        // A new chosen champion sends the old one to the entries.
+        d.add_to(Board::Champion, "A");
+        d.add_to(Board::Champion, "B");
+        assert_eq!(d.champion.as_deref(), Some("B"));
+        assert_eq!(d.card_count("A"), 1);
+        d.remove_from(Board::Sideboard, "C");
+        assert_eq!(d.sideboard_count("C"), 0);
     }
 }

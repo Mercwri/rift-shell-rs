@@ -15,8 +15,8 @@ use super::text::{fit, pad_left, truncate};
 use super::theme;
 use super::widgets::{cursor_line, end_of_buffer, render_lines, scroll, winbar};
 use crate::models::{
-    Card, CardType, Deck, DeckEntry, Domain, MAIN_DECK_MIN, MAX_COPIES_PER_CARD, ValidationResult,
-    Zone, legend,
+    Board, Card, CardType, Deck, Domain, MAIN_DECK_MIN, MAX_COPIES_PER_CARD, SIDEBOARD_MAX, Slot,
+    ValidationResult, Zone, legend,
 };
 
 /// The deck's cards, by code.
@@ -26,25 +26,30 @@ pub type Cards = HashMap<String, Card>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Group {
     Legend,
-    Champion,
+    ChosenChampion,
     Unit,
     Spell,
     Gear,
     Battlefield,
     Rune,
     Other,
+    Sideboard,
 }
 
 impl Group {
-    fn of(card: Option<&Card>) -> Group {
+    /// A slot's group: the chosen champion and the sideboard have their
+    /// own; any other card goes by its type (champion units are units).
+    fn of(slot: &Slot, card: Option<&Card>) -> Group {
+        match slot.board {
+            Board::Champion => return Group::ChosenChampion,
+            Board::Sideboard => return Group::Sideboard,
+            Board::Main => {}
+        }
         let Some(card) = card else {
             return Group::Other;
         };
         if card.is_token() {
             return Group::Other;
-        }
-        if card.is_champion_unit() {
-            return Group::Champion;
         }
         match card.primary_type() {
             Some(CardType::Legend) => Group::Legend,
@@ -60,42 +65,47 @@ impl Group {
     fn label(self) -> &'static str {
         match self {
             Group::Legend => "Legend",
-            Group::Champion => "Champions",
+            Group::ChosenChampion => "Chosen Champion",
             Group::Unit => "Units",
             Group::Spell => "Spells",
             Group::Gear => "Gear",
             Group::Battlefield => "Battlefields",
             Group::Rune => "Runes",
             Group::Other => "Other",
+            Group::Sideboard => "Sideboard",
         }
     }
 
     fn style(self) -> Style {
         let t = match self {
             Group::Legend => Some(CardType::Legend),
-            Group::Champion | Group::Unit => Some(CardType::Unit),
+            Group::ChosenChampion | Group::Unit => Some(CardType::Unit),
             Group::Spell => Some(CardType::Spell),
             Group::Gear => Some(CardType::Gear),
             Group::Battlefield => Some(CardType::Battlefield),
             Group::Rune => Some(CardType::Rune),
-            Group::Other => None,
+            Group::Other | Group::Sideboard => None,
         };
+        if self == Group::ChosenChampion {
+            return theme::CHOSEN_CHAMPION;
+        }
         theme::card_type(t.as_ref())
     }
 }
 
-/// The entries in display order: by group, then energy, then code.
-pub fn ordered<'a>(deck: &'a Deck, cards: &Cards) -> Vec<&'a DeckEntry> {
-    let mut entries: Vec<(&DeckEntry, Group, u8)> = deck
-        .entries
-        .iter()
-        .map(|e| {
-            let card = cards.get(&e.card_code);
-            (e, Group::of(card), card.and_then(|c| c.energy).unwrap_or(0))
+/// The deck's slots in display order: by group, then energy, then code.
+pub fn ordered(deck: &Deck, cards: &Cards) -> Vec<Slot> {
+    let mut slots: Vec<(Slot, Group, u8)> = deck
+        .slots()
+        .into_iter()
+        .map(|s| {
+            let card = cards.get(&s.card_code);
+            let g = Group::of(&s, card);
+            (s, g, card.and_then(|c| c.energy).unwrap_or(0))
         })
         .collect();
-    entries.sort_by(|a, b| (a.1, a.2, &a.0.card_code).cmp(&(b.1, b.2, &b.0.card_code)));
-    entries.into_iter().map(|(e, _, _)| e).collect()
+    slots.sort_by(|a, b| (a.1, a.2, &a.0.card_code).cmp(&(b.1, b.2, &b.0.card_code)));
+    slots.into_iter().map(|(s, _, _)| s).collect()
 }
 
 /// Each card a validation error names, with that error's message, as
@@ -187,7 +197,8 @@ pub fn summary(main: i32, problems: Problems) -> Vec<Span<'static>> {
 }
 
 /// Legend, rune and battlefield counts against what a deck needs, e.g.
-/// "Legend 1/1  Runes 6/12  Battlefields 3/3".
+/// "Legend 1/1  Runes 6/12  Battlefields 3/3", and the sideboard's, e.g.
+/// "Sideboard 4/10".
 pub fn zone_counts(deck: &Deck, cards: &Cards) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     for zone in [Zone::Legend, Zone::Rune, Zone::Battlefield] {
@@ -202,12 +213,24 @@ pub fn zone_counts(deck: &Deck, cards: &Cards) -> Vec<Span<'static>> {
         spans.push(Span::styled(have.to_string(), style));
         spans.push(Span::styled(format!("/{need}"), theme::LABEL));
     }
+    let side = deck.sideboard_total();
+    if side > 0 {
+        let style = if side > SIDEBOARD_MAX {
+            theme::DIAG_ERROR
+        } else {
+            theme::NUMBER
+        };
+        spans.push(Span::styled(" Sideboard ", theme::LABEL));
+        spans.push(Span::styled(side.to_string(), style));
+        spans.push(Span::styled(format!("/{SIDEBOARD_MAX}"), theme::LABEL));
+    }
     spans
 }
 
-/// The main deck's energy curve, for [`curve::Data`].
+/// The main deck's energy curve, chosen champion included, for
+/// [`curve::Data`].
 pub fn curve(deck: &Deck, cards: &Cards) -> curve::Data {
-    curve::Data::compute(&deck.entries, |code| {
+    curve::Data::compute(&deck.main_entries(), |code| {
         let card = cards.get(code)?;
         if Zone::of(card) != Zone::Main {
             return None;
@@ -233,7 +256,7 @@ pub struct DeckWindow<'a> {
 
 enum Row<'a> {
     Header(Group, i32),
-    Entry(usize, &'a DeckEntry),
+    Entry(usize, &'a Slot),
 }
 
 impl DeckWindow<'_> {
@@ -265,7 +288,7 @@ impl DeckWindow<'_> {
             ..area
         };
         let w = body.width as usize;
-        if self.deck.entries.is_empty() {
+        if self.deck.slots().is_empty() {
             render_lines(
                 frame,
                 body,
@@ -279,7 +302,7 @@ impl DeckWindow<'_> {
         }
 
         let order = ordered(self.deck, self.cards);
-        let group_of = |e: &DeckEntry| Group::of(self.cards.get(&e.card_code));
+        let group_of = |s: &Slot| Group::of(s, self.cards.get(&s.card_code));
         let mut rows = Vec::new();
         let mut group: Option<Group> = None;
         for (i, e) in order.iter().enumerate() {
@@ -352,7 +375,7 @@ impl DeckWindow<'_> {
         render_lines(frame, body, lines, theme::NORMAL);
     }
 
-    fn entry_line(&self, e: &DeckEntry, w: usize) -> Line<'static> {
+    fn entry_line(&self, e: &Slot, w: usize) -> Line<'static> {
         let card = self.cards.get(&e.card_code);
         let sign = if self.diagnostics.contains_key(&e.card_code) {
             Span::styled("✗ ", theme::DIAG_ERROR)
@@ -392,7 +415,7 @@ impl DeckWindow<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{Supertype, ValidationError};
+    use crate::models::{DeckEntry, Supertype, ValidationError};
 
     fn cards() -> Cards {
         let card = |code: &str, t: CardType, energy: Option<u8>| Card {
@@ -420,17 +443,34 @@ mod tests {
     #[test]
     fn orders_by_group_then_energy() {
         let deck = Deck {
+            champion: Some("C1".into()),
             entries: ["R1", "S1", "X9", "U1", "C1", "L1", "U2"]
                 .iter()
                 .map(|c| DeckEntry::new(*c, 1))
                 .collect(),
+            sideboard: vec![DeckEntry::new("S1", 2)],
             ..Default::default()
         };
-        let codes: Vec<&str> = ordered(&deck, &cards())
+        let order = ordered(&deck, &cards());
+        let rows: Vec<(&str, Board)> = order
             .iter()
-            .map(|e| e.card_code.as_str())
+            .map(|s| (s.card_code.as_str(), s.board))
             .collect();
-        assert_eq!(codes, ["L1", "C1", "U2", "U1", "S1", "R1", "X9"]);
+        // The chosen champion is set apart; its other copy is a unit.
+        assert_eq!(
+            rows,
+            [
+                ("L1", Board::Main),
+                ("C1", Board::Champion),
+                ("U2", Board::Main),
+                ("U1", Board::Main),
+                ("C1", Board::Main),
+                ("S1", Board::Main),
+                ("R1", Board::Main),
+                ("X9", Board::Main),
+                ("S1", Board::Sideboard),
+            ]
+        );
     }
 
     #[test]

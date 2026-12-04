@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
 
-use crate::models::{Deck, DeckEntry, RUNE_DECK_SIZE};
+use crate::models::{Board, Deck, RUNE_DECK_SIZE, legend, settle_champion};
 use crate::store::{SharedStore, Store};
 use crate::ui::decks::export::read_clipboard;
 use crate::ui::msg::{Cmd, Msg, err_string};
@@ -59,13 +59,8 @@ pub enum CardRef {
     Name(String),
 }
 
-/// A parsed decklist.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Parsed {
-    pub lines: Vec<(i32, CardRef)>,
-    /// Cards listed under a sideboard header, which aren't imported.
-    pub sideboard: i32,
-}
+/// One parsed decklist line: how many, which card, and where it goes.
+pub type Line = (i32, CardRef, Board);
 
 /// Parses a decklist: `<qty> <code> [name]` or `<qty> <name>` lines, as
 /// rift-shell exports them or as other deck builders write them.
@@ -73,17 +68,21 @@ pub struct Parsed {
 /// ```text
 /// # Legend
 /// 1 OGN-247/298 Daughter of the Void
+/// Champion:
+/// 1 Kai'Sa, Survivor
 /// Main Deck:
-/// 3x Kai'Sa, Survivor
+/// 3x Fury Rune
+/// Sideboard:
+/// 2 Cleave
 /// ```
 ///
 /// Blank lines, `//` comments, and section headers (`# Legend`, or a line
 /// ending in `:`) are skipped. A quantity may be written `3` or `3x`. Cards
-/// under a sideboard header are counted but not listed: rift-shell decks
-/// have no sideboard.
-pub fn parse_deck_text(text: &str) -> Result<Parsed> {
-    let mut out = Parsed::default();
-    let mut in_sideboard = false;
+/// under a "Champion" header are for the chosen champion, and under a
+/// "Sideboard" header, the sideboard; any other header is the deck.
+pub fn parse_deck_text(text: &str) -> Result<Vec<Line>> {
+    let mut out = Vec::new();
+    let mut board = Board::Main;
     for (n, line) in text.lines().enumerate() {
         let line_num = n + 1;
         let line = line.trim();
@@ -92,7 +91,11 @@ pub fn parse_deck_text(text: &str) -> Result<Parsed> {
         }
         let header = line.strip_prefix('#').or_else(|| line.strip_suffix(':'));
         if let Some(header) = header {
-            in_sideboard = header.trim().eq_ignore_ascii_case("sideboard");
+            board = match header.trim().to_lowercase().as_str() {
+                "sideboard" => Board::Sideboard,
+                "champion" | "chosen champion" => Board::Champion,
+                _ => Board::Main,
+            };
             continue;
         }
         let (qty, rest) = line
@@ -107,10 +110,6 @@ pub fn parse_deck_text(text: &str) -> Result<Parsed> {
         if qty > RUNE_DECK_SIZE {
             bail!("line {line_num}: quantity {qty} is more than a deck can hold");
         }
-        if in_sideboard {
-            out.sideboard += qty;
-            continue;
-        }
         let rest = rest.trim();
         let first = rest.split_whitespace().next().unwrap_or_default();
         let card = if looks_like_code(first) {
@@ -118,9 +117,9 @@ pub fn parse_deck_text(text: &str) -> Result<Parsed> {
         } else {
             CardRef::Name(rest.to_string())
         };
-        out.lines.push((qty, card));
+        out.push((qty, card, board));
     }
-    if out.lines.is_empty() {
+    if out.is_empty() {
         bail!("no cards found");
     }
     Ok(out)
@@ -142,13 +141,15 @@ fn looks_like_code(s: &str) -> bool {
         && rest.chars().any(|c| c.is_ascii_digit())
 }
 
-/// Turns parsed lines into deck entries, looking codes and names up in the
-/// card data. Unknown codes are kept as written (the card data may not be
-/// imported yet); unknown names are an error. Repeated cards are merged.
-pub fn resolve(store: &Store, lines: Vec<(i32, CardRef)>) -> Result<Vec<DeckEntry>> {
-    let mut entries: Vec<DeckEntry> = Vec::new();
+/// Turns parsed lines into a deck's cards, looking codes and names up in
+/// the card data. Unknown codes are kept as written (the card data may not
+/// be imported yet); unknown names are an error. Repeated cards are merged.
+/// The first champion line's first copy becomes the chosen champion; any
+/// more go to the deck.
+pub fn resolve(store: &Store, lines: Vec<Line>) -> Result<Deck> {
+    let mut deck = Deck::default();
     let mut unknown = Vec::new();
-    for (qty, card) in lines {
+    for (qty, card, board) in lines {
         let code = match card {
             CardRef::Code(code) => store.find_card_code(&code)?.unwrap_or(code),
             CardRef::Name(name) => match store.find_card_by_name(&name)? {
@@ -159,56 +160,44 @@ pub fn resolve(store: &Store, lines: Vec<(i32, CardRef)>) -> Result<Vec<DeckEntr
                 }
             },
         };
-        match entries.iter_mut().find(|e| e.card_code == code) {
-            Some(e) => e.quantity += qty,
-            None => entries.push(DeckEntry::new(code, qty)),
+        let mut rest = qty;
+        if board == Board::Champion && deck.champion.is_none() {
+            deck.champion = Some(code.clone());
+            rest -= 1;
+        }
+        let board = if board == Board::Sideboard {
+            Board::Sideboard
+        } else {
+            Board::Main
+        };
+        for _ in 0..rest {
+            deck.add_to(board, &code);
         }
     }
     if !unknown.is_empty() {
         bail!("unknown cards: {}", unknown.join(", "));
     }
-    Ok(entries)
+    Ok(deck)
 }
 
-/// A deck imported: its name, and the sideboard cards left out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Imported {
-    pub name: String,
-    pub sideboard: i32,
-}
-
-/// Parses, resolves and saves a decklist. Without a `name`, the deck is
-/// named after its legend.
+/// Parses, resolves and saves a decklist, returning the deck's name.
+/// Without a `name`, the deck is named after its legend. A deck without a
+/// chosen champion gets one from its champion units.
 fn import_text(store: SharedStore, name: Option<String>, text: Result<String>) -> Msg {
-    let result = (|| -> Result<Imported> {
-        let parsed = parse_deck_text(&text?)?;
+    let result = (|| -> Result<String> {
+        let lines = parse_deck_text(&text?)?;
         let mut store = store.lock();
-        let entries = resolve(&store, parsed.lines)?;
-        let name = match name {
-            Some(name) => name,
-            None => {
-                let codes: Vec<String> = entries.iter().map(|e| e.card_code.clone()).collect();
-                let cards = store.get_cards_by_code_map(&codes)?;
-                entries
-                    .iter()
-                    .filter_map(|e| cards.get(&e.card_code))
-                    .find(|c| c.is_legend())
-                    .map_or_else(
-                        || format!("Deck {:04}", rand::random_range(0..10000)),
-                        |c| c.display_name.clone(),
-                    )
-            }
-        };
-        let mut deck = Deck {
-            name,
-            entries,
-            ..Default::default()
-        };
+        let mut deck = resolve(&store, lines)?;
+        let cards = store.get_cards_by_code_map(&deck.unique_codes())?;
+        settle_champion(&mut deck, &cards);
+        deck.name = name.unwrap_or_else(|| {
+            legend(&deck, &cards).map_or_else(
+                || format!("Deck {:04}", rand::random_range(0..10000)),
+                |c| c.display_name.clone(),
+            )
+        });
         store.save_deck(&mut deck).context("save")?;
-        Ok(Imported {
-            name: deck.name,
-            sideboard: parsed.sideboard,
-        })
+        Ok(deck.name)
     })();
     Msg::DeckImported(result.map_err(err_string))
 }
@@ -233,7 +222,7 @@ pub fn import_clipboard_cmd(store: SharedStore) -> Cmd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::Catalog;
+    use crate::models::{Catalog, DeckEntry};
 
     #[test]
     fn parses_decklists() {
@@ -243,16 +232,16 @@ mod tests {
              6 RAD-R01 Fury Rune\n2 One-Two Punch\n",
         )
         .unwrap();
-        assert_eq!(parsed.sideboard, 0);
+        use Board::Main;
         assert_eq!(
-            parsed.lines,
+            parsed,
             vec![
-                (1, CardRef::Code("OGN-247/298".into())),
-                (3, CardRef::Name("Kai'Sa - Survivor".into())),
-                (2, CardRef::Code("ogn-007a/298".into())),
-                (1, CardRef::Code("UNL-T04".into())),
-                (6, CardRef::Code("RAD-R01".into())),
-                (2, CardRef::Name("One-Two Punch".into())),
+                (1, CardRef::Code("OGN-247/298".into()), Main),
+                (3, CardRef::Name("Kai'Sa - Survivor".into()), Main),
+                (2, CardRef::Code("ogn-007a/298".into()), Main),
+                (1, CardRef::Code("UNL-T04".into()), Main),
+                (6, CardRef::Code("RAD-R01".into()), Main),
+                (2, CardRef::Name("One-Two Punch".into()), Main),
             ]
         );
         let err = |text: &str| format!("{:#}", parse_deck_text(text).unwrap_err());
@@ -263,24 +252,26 @@ mod tests {
         assert!(err("x OGN-001/298\n").contains("invalid quantity"));
         assert!(err("3\n").contains("expected"));
         assert!(err("\n# nothing\n").contains("no cards"));
-        assert!(err("Sideboard:\n2 Gust\n").contains("no cards"));
     }
 
     #[test]
-    fn skips_the_sideboard() {
+    fn sections_pick_the_board() {
         let parsed = parse_deck_text(
-            "Legend:\n1 Vex, Gloomist\n\nSideboard:\n2 Decree of Focus\n1 Gust\n\
-             \nRunes:\n6 Calm Rune\n# Sideboard\n1 Hush\n",
+            "Legend:\n1 Vex, Gloomist\nChampion:\n1 Vex, Apathetic\n\
+             Sideboard:\n2 Decree of Focus\n\nRunes:\n6 Calm Rune\n# Sideboard\n1 Hush\n",
         )
         .unwrap();
+        let name = |n: &str| CardRef::Name(n.into());
         assert_eq!(
-            parsed.lines,
+            parsed,
             vec![
-                (1, CardRef::Name("Vex, Gloomist".into())),
-                (6, CardRef::Name("Calm Rune".into())),
+                (1, name("Vex, Gloomist"), Board::Main),
+                (1, name("Vex, Apathetic"), Board::Champion),
+                (2, name("Decree of Focus"), Board::Sideboard),
+                (6, name("Calm Rune"), Board::Main),
+                (1, name("Hush"), Board::Sideboard),
             ]
         );
-        assert_eq!(parsed.sideboard, 4);
     }
 
     #[test]
@@ -307,25 +298,33 @@ mod tests {
         store
             .import_catalog(&Catalog::from_slice(json.as_bytes()).unwrap())
             .unwrap();
-        let entries = resolve(
+        use Board::*;
+        let deck = resolve(
             &store,
             vec![
-                (6, CardRef::Name("fury rune".into())),
-                (2, CardRef::Code("ogn-007A/298".into())),
-                (3, CardRef::Code("OGN-007/298".into())),
-                (1, CardRef::Code("NEW-001/100".into())),
+                (6, CardRef::Name("fury rune".into()), Main),
+                (2, CardRef::Code("ogn-007A/298".into()), Main),
+                (3, CardRef::Code("OGN-007/298".into()), Main),
+                (1, CardRef::Code("NEW-001/100".into()), Main),
+                (2, CardRef::Code("NEW-002/100".into()), Champion),
+                (1, CardRef::Code("NEW-003/100".into()), Champion),
+                (2, CardRef::Code("OGN-007/298".into()), Sideboard),
             ],
         )
         .unwrap();
         assert_eq!(
-            entries,
+            deck.entries,
             vec![
                 DeckEntry::new("OGN-007/298", 9),
                 DeckEntry::new("OGN-007a/298", 2),
                 DeckEntry::new("NEW-001/100", 1),
+                DeckEntry::new("NEW-002/100", 1),
+                DeckEntry::new("NEW-003/100", 1),
             ]
         );
-        let err = resolve(&store, vec![(1, CardRef::Name("Nope".into()))]).unwrap_err();
+        assert_eq!(deck.champion.as_deref(), Some("NEW-002/100"));
+        assert_eq!(deck.sideboard, vec![DeckEntry::new("OGN-007/298", 2)]);
+        let err = resolve(&store, vec![(1, CardRef::Name("Nope".into()), Main)]).unwrap_err();
         assert_eq!(err.to_string(), "unknown cards: Nope");
     }
 }

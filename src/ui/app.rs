@@ -1,6 +1,7 @@
 //! The root UI model: owns the views, the open deck, the command line and
 //! the statusline, and routes keys and messages between them.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use ratatui::Frame;
@@ -19,7 +20,8 @@ use super::theme::{self, Mode};
 use super::widgets::{fill, render_lines};
 use super::{decks, help, library};
 use crate::models::{
-    CARDS_PATH, CardFilter, Deck, ValidationResult, Zone, domain_identity, validate_deck,
+    Board, CARDS_PATH, Card, CardFilter, Deck, ValidationResult, Zone, domain_identity,
+    settle_champion, validate_deck,
 };
 use crate::store::SharedStore;
 
@@ -164,8 +166,8 @@ impl App {
             Msg::OpenDeck(deck) => self.open_deck(deck, true),
             Msg::CloseDeck => self.close_deck_cmd(),
             Msg::NewDeck(name) => self.new_deck(name),
-            Msg::AddToDeck(code) => self.add_to_deck(&code),
-            Msg::RemoveFromDeck(code) => self.remove_from_deck(&code),
+            Msg::AddToDeck { code, board } => self.add_to_deck(&code, board),
+            Msg::RemoveFromDeck { code, board } => self.remove_from_deck(&code, board),
 
             Msg::DeckDeleted(Ok(id)) => {
                 let mut cmds = vec![Cmd::echo("Deck deleted")];
@@ -205,7 +207,7 @@ impl App {
 
     /// Opens `deck` for editing in the library. `filter_playable` narrows
     /// the library to the cards its legend allows.
-    fn open_deck(&mut self, deck: Deck, filter_playable: bool) -> Cmd {
+    fn open_deck(&mut self, mut deck: Deck, filter_playable: bool) -> Cmd {
         let switched = self.active_deck.as_ref().map(|d| &d.id) != Some(&deck.id);
         if switched {
             self.undo.clear();
@@ -214,6 +216,11 @@ impl App {
         self.view = View::Library;
         self.decks.set_active(Some(deck.id.clone()));
         let mut cmds = vec![self.save_session_cmd(deck.id.clone())];
+        // A deck saved before its chosen champion was tracked gets one.
+        let cards = self.deck_cards(&deck);
+        if settle_champion(&mut deck, &cards) {
+            cmds.push(self.save_deck_cmd(&deck));
+        }
         let identity = self.decks.identity(&deck);
         if filter_playable && !identity.is_empty() {
             cmds.push(self.library.apply_filter(CardFilter {
@@ -290,13 +297,16 @@ impl App {
         Cmd::batch(cmds)
     }
 
-    fn validate(&self, deck: &Deck) -> ValidationResult {
-        let cards = self
-            .store
+    /// The card data for `deck`'s cards.
+    fn deck_cards(&self, deck: &Deck) -> HashMap<String, Card> {
+        self.store
             .lock()
             .get_cards_by_code_map(&deck.unique_codes())
-            .unwrap_or_default();
-        validate_deck(Some(deck), &cards)
+            .unwrap_or_default()
+    }
+
+    fn validate(&self, deck: &Deck) -> ValidationResult {
+        validate_deck(Some(deck), &self.deck_cards(deck))
     }
 
     /// Records the open deck's state for `u`.
@@ -310,16 +320,20 @@ impl App {
         }
     }
 
-    fn add_to_deck(&mut self, code: &str) -> Cmd {
+    fn add_to_deck(&mut self, code: &str, board: Board) -> Cmd {
         let Some(deck) = &self.active_deck else {
             return Cmd::None;
         };
         let mut proposed = deck.clone();
-        proposed.add_card(code);
+        proposed.add_to(board, code);
+        // A matching champion unit, or a legend for one already in the deck,
+        // fills the chosen champion's place.
+        let cards = self.deck_cards(&proposed);
+        settle_champion(&mut proposed, &cards);
         // Refuse a card that would itself break a rule. Problems it causes
         // elsewhere (e.g. a new legend putting other cards off-domain) are
         // allowed, and show as diagnostics.
-        let validation = self.validate(&proposed);
+        let validation = validate_deck(Some(&proposed), &cards);
         if let Some(err) = validation
             .new_errors(&self.validation)
             .into_iter()
@@ -331,17 +345,20 @@ impl App {
         Cmd::batch([self.save_deck_cmd(&proposed), self.set_deck(proposed)])
     }
 
-    fn remove_from_deck(&mut self, code: &str) -> Cmd {
+    fn remove_from_deck(&mut self, code: &str, board: Board) -> Cmd {
         let Some(deck) = &self.active_deck else {
             return Cmd::None;
         };
-        if deck.card_count(code) == 0 {
+        let mut proposed = deck.clone();
+        proposed.remove_from(board, code);
+        if proposed == *deck {
             return Cmd::None;
         }
-        let mut deck = deck.clone();
+        // Another matching champion unit takes the chosen champion's place.
+        let cards = self.deck_cards(&proposed);
+        settle_champion(&mut proposed, &cards);
         self.checkpoint();
-        deck.remove_card(code);
-        Cmd::batch([self.save_deck_cmd(&deck), self.set_deck(deck)])
+        Cmd::batch([self.save_deck_cmd(&proposed), self.set_deck(proposed)])
     }
 
     fn undo_redo(&mut self, redo: bool) -> Cmd {
@@ -577,7 +594,7 @@ impl App {
                 } else {
                     text
                 };
-                self.decks.clone_deck(deck, name)
+                self.decks.clone_deck(*deck, name)
             }
             PromptKind::ConfirmDelete { id } => self.decks.delete(id),
         }

@@ -11,7 +11,7 @@ use image::{Rgba, RgbaImage, imageops::FilterType};
 
 use super::export::sanitize_filename;
 use crate::models::{
-    Card, Deck, DeckEntry, MAIN_DECK_MIN, MAX_SIGNATURE_CARDS, Zone, chosen_champion, legend,
+    Board, Card, Deck, MAIN_DECK_MIN, MAX_SIGNATURE_CARDS, Slot, Zone, chosen_champion, legend,
     validate_deck,
 };
 use crate::stats;
@@ -211,7 +211,7 @@ impl Canvas {
 pub fn export_image_cmd(deck: Deck, store: SharedStore, image_dir: Option<PathBuf>) -> Cmd {
     Cmd::task(move || {
         let result = (|| -> Result<ExportOutcome> {
-            let codes: Vec<String> = deck.entries.iter().map(|e| e.card_code.clone()).collect();
+            let codes = deck.unique_codes();
             let cards = store
                 .lock()
                 .get_cards_by_code_map(&codes)
@@ -236,7 +236,7 @@ pub fn render_deck_image(
 ) -> RgbaImage {
     ensure_art_downloaded(deck, cards, image_dir);
 
-    let n = deck.entries.len().max(1) as i32;
+    let n = deck.slots().len().max(1) as i32;
     let cols = (f64::from(n) * 1.4).sqrt().ceil().clamp(1.0, f64::from(n)) as i32;
     let rows = (n + cols - 1) / cols;
 
@@ -291,7 +291,12 @@ pub fn render_deck_image(
         }
         c.stroke_rect(x, y, x + THUMB_W, y + thumb_h, BORDER, 2);
 
-        let label = format!("{} ×{}", e.card_code, e.quantity);
+        // The chosen champion and the sideboard are marked.
+        let label = match e.board {
+            Board::Champion => format!("{} chosen", e.card_code),
+            Board::Main => format!("{} ×{}", e.card_code, e.quantity),
+            Board::Sideboard => format!("SB {} ×{}", e.card_code, e.quantity),
+        };
         c.text_centered(
             x + THUMB_W / 2,
             y + thumb_h + QTY_LABEL_H - 10,
@@ -324,11 +329,8 @@ pub fn render_deck_image(
 /// Entries ordered for the image grid as the deck window shows them —
 /// legend, champions, units, spells, gear, battlefields, runes — leaving the
 /// player's own order untouched.
-fn sorted_entries_for_export(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<DeckEntry> {
+fn sorted_entries_for_export(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<Slot> {
     deckview::ordered(deck, cards)
-        .into_iter()
-        .cloned()
-        .collect()
 }
 
 /// Best-effort fetch of missing card art so the grid doesn't show
@@ -337,8 +339,8 @@ fn ensure_art_downloaded(deck: &Deck, cards: &HashMap<String, Card>, image_dir: 
     let Some(dir) = image_dir else {
         return;
     };
-    for e in &deck.entries {
-        let Some(card) = cards.get(&e.card_code) else {
+    for code in deck.unique_codes() {
+        let Some(card) = cards.get(&code) else {
             continue;
         };
         let Some(name) = local_name(&card.image.url) else {
@@ -430,7 +432,7 @@ fn deck_lines(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{CardType, Domain, Supertype};
+    use crate::models::{CardType, DeckEntry, Domain, Supertype};
 
     #[test]
     fn renders_image_with_placeholders() {
@@ -456,9 +458,9 @@ mod tests {
                 .collect();
         let deck = Deck {
             name: "Test Deck".into(),
+            champion: Some("OGN-039/298".into()),
             entries: vec![
                 DeckEntry::new("OGN-001/298", 3),
-                DeckEntry::new("OGN-039/298", 1),
                 DeckEntry::new("OGN-247/298", 1),
             ],
             ..Default::default()

@@ -14,7 +14,9 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use self::filter::{FilterPicker, Picked};
-use crate::models::{Card, CardFilter, CardQuery, CardSet, Deck, Domain, SortField, SortOrder};
+use crate::models::{
+    Board, Card, CardFilter, CardQuery, CardSet, Deck, Domain, Slot, SortField, SortOrder,
+};
 use crate::store::SharedStore;
 use crate::ui::deckview::{self, Problems};
 use crate::ui::keys::{Key, library as keys, nav};
@@ -172,9 +174,9 @@ impl Model {
     /// already in the list are reused; anything else is fetched.
     pub fn deck_changed(&mut self, deck: Deck) -> Cmd {
         let mut missing = false;
-        for e in &deck.entries {
-            if !self.deck_cards.contains_key(&e.card_code) {
-                match self.cards.iter().find(|c| c.public_code == e.card_code) {
+        for code in deck.unique_codes() {
+            if !self.deck_cards.contains_key(&code) {
+                match self.cards.iter().find(|c| c.public_code == code) {
                     Some(c) => {
                         self.deck_cards.insert(c.public_code.clone(), c.clone());
                     }
@@ -182,11 +184,11 @@ impl Model {
                 }
             }
         }
-        // Follow the card under the deck cursor as the order shifts.
-        let code = self.deck_entry_code();
+        // Follow the slot under the deck cursor as the order shifts.
+        let slot = self.deck_slot();
         self.active_deck = Some(deck);
-        if let Some(code) = code {
-            self.focus_deck_entry(&code);
+        if let Some(slot) = slot {
+            self.focus_deck_slot(&slot);
         }
         self.clamp_deck_cursor();
         if missing {
@@ -365,7 +367,7 @@ impl Model {
             if self
                 .active_deck
                 .as_ref()
-                .is_some_and(|d| !d.entries.is_empty())
+                .is_some_and(|d| !d.slots().is_empty())
             {
                 self.focus = Focus::Deck;
                 self.clamp_deck_cursor();
@@ -378,22 +380,36 @@ impl Model {
             return cmd;
         }
 
-        if key.is(&keys::ADD) || key.is(&keys::REMOVE) {
+        let adding = key.is(&keys::ADD) || key.is(&keys::SIDEBOARD_ADD);
+        let removing = key.is(&keys::REMOVE) || key.is(&keys::SIDEBOARD_REMOVE);
+        if adding || removing {
             let Some(code) = self.selected_card().map(|c| c.public_code.clone()) else {
                 return Cmd::None;
             };
             if self.active_deck.is_none() {
                 return Cmd::error("No deck open: :e {deck} opens one, :new creates one");
             }
-            let n = key.times();
-            let msg = |c: String| {
-                if key.is(&keys::ADD) {
-                    Msg::AddToDeck(c)
+            let to_sideboard = key.is(&keys::SIDEBOARD_ADD) || key.is(&keys::SIDEBOARD_REMOVE);
+            // In the deck window, a/x act on the slot under the cursor; adding
+            // to the chosen champion's slot adds another copy to the deck.
+            let slot = self
+                .deck_slot()
+                .filter(|_| self.focus == Focus::Deck)
+                .map(|s| s.board);
+            let board = match (to_sideboard, slot, adding) {
+                (true, _, _) => Board::Sideboard,
+                (false, Some(Board::Champion), true) => Board::Main,
+                (false, Some(board), _) => board,
+                (false, None, _) => Board::Main,
+            };
+            let msg = |code: String| {
+                if adding {
+                    Msg::AddToDeck { code, board }
                 } else {
-                    Msg::RemoveFromDeck(c)
+                    Msg::RemoveFromDeck { code, board }
                 }
             };
-            return Cmd::batch((0..n).map(|_| Cmd::msg(msg(code.clone()))));
+            return Cmd::batch((0..key.times()).map(|_| Cmd::msg(msg(code.clone()))));
         }
         if key.is(&keys::SCROLL_DOWN) {
             self.detail_scroll
@@ -454,7 +470,7 @@ impl Model {
         let (len, height, offset) = match self.focus {
             Focus::List => (self.cards.len(), self.list_height.get(), &self.list_offset),
             Focus::Deck => (
-                self.active_deck.as_ref().map_or(0, |d| d.entries.len()),
+                self.active_deck.as_ref().map_or(0, |d| d.slots().len()),
                 self.deck_height.get(),
                 &self.deck_offset,
             ),
@@ -506,7 +522,7 @@ impl Model {
     /// cursor when the deck window has focus, else the list's.
     pub fn selected_card(&self) -> Option<&Card> {
         match self.focus {
-            Focus::Deck => self.deck_entry_code().and_then(|code| {
+            Focus::Deck => self.deck_slot().map(|s| s.card_code).and_then(|code| {
                 self.deck_cards
                     .get(&code)
                     .or_else(|| self.cards.iter().find(|c| c.public_code == code))
@@ -542,7 +558,7 @@ impl Model {
                 self.deck_cursor,
                 self.deck_offset.get(),
                 self.deck_height.get(),
-                d.entries.len(),
+                d.slots().len(),
             ),
             _ => (
                 self.cursor,
@@ -553,18 +569,23 @@ impl Model {
         }
     }
 
-    fn deck_entry_code(&self) -> Option<String> {
+    /// The deck window's slot under its cursor.
+    fn deck_slot(&self) -> Option<Slot> {
         let deck = self.active_deck.as_ref()?;
         deckview::ordered(deck, &self.deck_cards)
-            .get(self.deck_cursor)
-            .map(|e| e.card_code.clone())
+            .into_iter()
+            .nth(self.deck_cursor)
     }
 
-    fn focus_deck_entry(&mut self, code: &str) {
+    /// Puts the deck cursor on `slot`'s card on the same board, else on any
+    /// board (e.g. after the chosen champion moved to the entries).
+    fn focus_deck_slot(&mut self, slot: &Slot) {
         let pos = self.active_deck.as_ref().and_then(|deck| {
-            deckview::ordered(deck, &self.deck_cards)
+            let order = deckview::ordered(deck, &self.deck_cards);
+            order
                 .iter()
-                .position(|e| e.card_code == code)
+                .position(|s| s.card_code == slot.card_code && s.board == slot.board)
+                .or_else(|| order.iter().position(|s| s.card_code == slot.card_code))
         });
         if let Some(i) = pos {
             self.deck_cursor = i;
@@ -572,7 +593,7 @@ impl Model {
     }
 
     fn clamp_deck_cursor(&mut self) {
-        let n = self.active_deck.as_ref().map_or(0, |d| d.entries.len());
+        let n = self.active_deck.as_ref().map_or(0, |d| d.slots().len());
         self.deck_cursor = self.deck_cursor.min(n.saturating_sub(1));
         if n == 0 {
             self.focus = Focus::List;

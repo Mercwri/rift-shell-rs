@@ -16,11 +16,21 @@ use crate::ui::syntax::{highlight, wrap};
 use crate::ui::theme;
 use crate::ui::widgets::{float, render_lines, winbar};
 
+/// The open deck's copies of a card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InDeck {
+    /// In the deck, the chosen champion included.
+    pub copies: i32,
+    pub sideboard: i32,
+    /// One of the copies is the chosen champion.
+    pub chosen: bool,
+}
+
 pub struct View<'a> {
     pub card: Option<&'a Card>,
     pub image: Option<&'a Path>,
     /// Copies in the open deck, if one is open.
-    pub in_deck: Option<i32>,
+    pub in_deck: Option<InDeck>,
     /// The deck's validation error naming this card, if any.
     pub diagnostic: Option<&'a str>,
     /// The window has the right side to itself (no deck open): show the
@@ -183,17 +193,31 @@ impl View<'_> {
                 w,
             ));
         }
-        if let Some(n) = self.in_deck.filter(|n| *n > 0) {
+        if let Some(d) = self.in_deck.filter(|d| d.copies > 0 || d.sideboard > 0) {
             let max = match Zone::of(card) {
                 Zone::Rune => RUNE_DECK_SIZE,
                 Zone::Main => MAX_COPIES_PER_CARD,
                 Zone::Legend | Zone::Battlefield => 1,
             };
-            lines.push(Line::from(vec![
+            let mut spans = vec![
                 Span::styled("In deck ", theme::LABEL),
-                Span::styled(n.to_string(), theme::DIAG_OK.add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    d.copies.to_string(),
+                    theme::DIAG_OK.add_modifier(Modifier::BOLD),
+                ),
                 Span::styled(format!("/{max}"), theme::LABEL),
-            ]));
+            ];
+            if d.sideboard > 0 {
+                spans.push(Span::styled("  Sideboard ", theme::LABEL));
+                spans.push(Span::styled(d.sideboard.to_string(), theme::NUMBER));
+            }
+            lines.push(Line::from(spans));
+            if d.chosen {
+                lines.push(Line::styled(
+                    "★ Chosen champion",
+                    theme::CHOSEN_CHAMPION.add_modifier(Modifier::BOLD),
+                ));
+            }
         }
         lines
     }

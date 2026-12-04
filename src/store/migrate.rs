@@ -5,10 +5,16 @@ use super::Store;
 
 /// Migrations embedded at compile time, applied in filename order. The
 /// filenames double as their identity in `schema_migrations`.
-const MIGRATIONS: &[(&str, &str)] = &[(
-    "001_initial.sql",
-    include_str!("migrations/001_initial.sql"),
-)];
+const MIGRATIONS: &[(&str, &str)] = &[
+    (
+        "001_initial.sql",
+        include_str!("migrations/001_initial.sql"),
+    ),
+    (
+        "002_champion_and_sideboard.sql",
+        include_str!("migrations/002_champion_and_sideboard.sql"),
+    ),
+];
 
 const CREATE_MIGRATION_TABLE: &str = "
 CREATE TABLE IF NOT EXISTS schema_migrations (

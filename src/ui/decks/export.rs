@@ -5,7 +5,7 @@ use std::sync::{LazyLock, Mutex};
 
 use anyhow::{Context, Result, anyhow};
 
-use crate::models::{Card, Deck, Zone};
+use crate::models::{Card, Deck, DeckEntry, Zone};
 use crate::ui::msg::{Cmd, ExportOutcome, Msg, err_string};
 
 /// The decklist format: one `<qty> <code> <name>` line per card, under a
@@ -13,36 +13,57 @@ use crate::ui::msg::{Cmd, ExportOutcome, Msg, err_string};
 ///
 /// ```text
 /// # Legend
-/// 1 OGN-247/298 Daughter of the Void
+/// 1 OGN-251/298 Jinx, Loose Cannon
+/// # Champion
+/// 1 OGN-030/298 Jinx - Demolitionist
 /// # Main Deck
-/// 3 OGN-039/298 Kai'Sa - Survivor
+/// 2 OGN-030/298 Jinx - Demolitionist
 /// # Battlefields
-/// 1 OGN-289/298 Altar to Unity
+/// 1 OGN-275/298 Altar to Unity
 /// # Runes
 /// 6 OGN-007/298 Fury Rune
+/// # Sideboard
+/// 2 OGN-004/298 Cleave
 /// ```
 ///
 /// Cards missing from `cards` are listed under the main deck by code.
 pub fn format_deck_list(deck: &Deck, cards: &HashMap<String, Card>) -> String {
-    let mut out = String::new();
-    for zone in Zone::ALL {
-        let lines: Vec<String> = deck
-            .entries
+    let line = |e: &DeckEntry| {
+        let name = cards
+            .get(&e.card_code)
+            .map_or(e.card_code.as_str(), |c| c.display_name.as_str());
+        format!("{} {} {}\n", e.quantity, e.card_code, name)
+    };
+    let zone_of = |e: &&DeckEntry| cards.get(&e.card_code).map_or(Zone::Main, Zone::of);
+    let champion: Vec<DeckEntry> = deck
+        .champion
+        .iter()
+        .map(|c| DeckEntry::new(c.clone(), 1))
+        .collect();
+    let in_zone = |zone: Zone| -> Vec<&DeckEntry> {
+        deck.entries
             .iter()
-            .filter(|e| e.quantity > 0)
-            .filter(|e| cards.get(&e.card_code).map_or(Zone::Main, Zone::of) == zone)
-            .map(|e| {
-                let name = cards
-                    .get(&e.card_code)
-                    .map_or(e.card_code.as_str(), |c| c.display_name.as_str());
-                format!("{} {} {}\n", e.quantity, e.card_code, name)
-            })
-            .collect();
-        if lines.is_empty() {
+            .filter(|e| e.quantity > 0 && zone_of(e) == zone)
+            .collect()
+    };
+    let sections: Vec<(&str, Vec<&DeckEntry>)> = vec![
+        (Zone::Legend.label(), in_zone(Zone::Legend)),
+        ("Champion", champion.iter().collect()),
+        (Zone::Main.label(), in_zone(Zone::Main)),
+        (Zone::Battlefield.label(), in_zone(Zone::Battlefield)),
+        (Zone::Rune.label(), in_zone(Zone::Rune)),
+        (
+            "Sideboard",
+            deck.sideboard.iter().filter(|e| e.quantity > 0).collect(),
+        ),
+    ];
+    let mut out = String::new();
+    for (title, entries) in sections {
+        if entries.is_empty() {
             continue;
         }
-        out.push_str(&format!("# {}\n", zone.label()));
-        out.extend(lines);
+        out.push_str(&format!("# {title}\n"));
+        out.extend(entries.into_iter().map(line));
     }
     out
 }
@@ -124,24 +145,29 @@ mod tests {
             card("OGN-007/298", "Fury Rune", CardType::Rune),
             card("OGN-001/298", "Blazing Scorcher", CardType::Unit),
             card("OGN-247/298", "Daughter of the Void", CardType::Legend),
+            card("OGN-039/298", "Kai'Sa - Survivor", CardType::Unit),
         ]
         .into_iter()
         .map(|c| (c.public_code.clone(), c))
         .collect();
         let deck = Deck {
+            champion: Some("OGN-039/298".into()),
             entries: vec![
                 DeckEntry::new("OGN-007/298", 12),
                 DeckEntry::new("OGN-001/298", 3),
                 DeckEntry::new("XXX-001/001", 1),
                 DeckEntry::new("OGN-247/298", 1),
             ],
+            sideboard: vec![DeckEntry::new("OGN-001/298", 1)],
             ..Default::default()
         };
         assert_eq!(
             format_deck_list(&deck, &cards),
             "# Legend\n1 OGN-247/298 Daughter of the Void\n\
+             # Champion\n1 OGN-039/298 Kai'Sa - Survivor\n\
              # Main Deck\n3 OGN-001/298 Blazing Scorcher\n1 XXX-001/001 XXX-001/001\n\
-             # Runes\n12 OGN-007/298 Fury Rune\n"
+             # Runes\n12 OGN-007/298 Fury Rune\n\
+             # Sideboard\n1 OGN-001/298 Blazing Scorcher\n"
         );
     }
 

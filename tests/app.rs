@@ -658,20 +658,113 @@ fn deck_window_stays_put_and_card_text_scrolls() {
 
 #[test]
 fn imports_a_decklist_from_another_builder() {
-    // Name-only lines, ", " between name and subtitle, and a sideboard.
+    // Name-only lines, ", " between name and subtitle, a champion section
+    // and a sideboard.
     let db = imported_db();
     let mut d = Driver::new(&db);
     d.ex("import tests/fixtures/vex.txt");
+    assert!(d.cmdline().contains("Imported \"vex\""), "{}", d.cmdline());
+    d.ex("e vex");
+    let deck = d.app.active_deck().unwrap().clone();
     assert!(
-        d.cmdline()
-            .contains("Imported \"vex\" (10 sideboard cards left out)"),
-        "{}",
-        d.cmdline()
+        deck.champion.is_some(),
+        "the Champion: section is the chosen one"
     );
-    d.ex("e vex").key("#");
+    assert_eq!(deck.sideboard_total(), 10);
     let s = d.show("imported Vex deck");
+    assert!(
+        s.contains("Chosen Champion 1") && s.contains("Sideboard 10/10"),
+        "{s}"
+    );
+    d.key("#");
+    let s = d.show("imported Vex deck analysis");
     assert!(s.contains("Vex, Gloomist") && s.contains("Vex - Apathetic"));
     // Every part of the deck arrived: nothing is missing.
     assert!(s.contains("40/40") && !s.contains("○"), "{s}");
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn chosen_champion_and_sideboard() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.ex("new Jinx");
+
+    // A champion unit added before the legend is just a unit...
+    d.ex("search Jinx - Demolitionist").key("2").key("a");
+    let deck = d.app.active_deck().unwrap().clone();
+    assert_eq!(deck.champion, None);
+    assert!(d.screen().contains("▾ Units 2"), "{}", d.screen());
+
+    // ...until the legend arrives: then one copy is the chosen champion,
+    // and the other stays a unit.
+    d.ex("search Loose Cannon").key("a");
+    let deck = d.app.active_deck().unwrap().clone();
+    assert_eq!(deck.champion.as_deref(), Some("OGN-030/298"));
+    assert_eq!(deck.card_count("OGN-030/298"), 2);
+    let s = d.show("chosen champion");
+    assert!(
+        s.contains("▾ Chosen Champion 1") && s.contains("▾ Units 1"),
+        "{s}"
+    );
+    d.ex("search Jinx - Demolitionist");
+    assert!(
+        d.screen().contains("★ Chosen champion"),
+        "the detail marks it"
+    );
+
+    // With one chosen, another Jinx champion unit is just a unit.
+    d.ex("search Jinx - Rebel").key("a");
+    assert_eq!(
+        d.app.active_deck().unwrap().champion.as_deref(),
+        Some("OGN-030/298")
+    );
+
+    // s adds to the sideboard; the copy limit counts it.
+    d.ex("search Jinx - Demolitionist").key("s");
+    let deck = d.app.active_deck().unwrap().clone();
+    assert_eq!(deck.sideboard_count("OGN-030/298"), 1);
+    assert_eq!(deck.total_cards(), 4, "the sideboard isn't in the deck");
+    let s = d.show("with a sideboard card");
+    assert!(
+        s.contains("▾ Sideboard 1") && s.contains("Sideboard 1/10"),
+        "{s}"
+    );
+    d.key("s");
+    assert!(
+        d.cmdline().contains("4 copies; the max is 3"),
+        "{}",
+        d.cmdline()
+    );
+
+    // Only main deck cards go in the sideboard.
+    d.ex("search Fury Rune").key("s");
+    assert!(
+        d.cmdline()
+            .contains("Not added: Fury Rune can't be in the sideboard: it's a rune"),
+        "{}",
+        d.cmdline()
+    );
+    assert_eq!(d.app.active_deck().unwrap().sideboard_total(), 1);
+    d.ex("search Jinx - Demolitionist");
+
+    // In the deck window, x acts on the slot under the cursor: removing the
+    // chosen champion hands the role to the remaining copy.
+    d.key("l").key("gg");
+    let s = d.screen();
+    let rows: Vec<&str> = s.lines().filter(|l| l.contains("× ")).collect();
+    let champion_row = rows
+        .iter()
+        .position(|l| l.contains("Jinx - Demolitionist"))
+        .unwrap();
+    for _ in 0..champion_row {
+        d.key("j");
+    }
+    d.key("x");
+    let deck = d.app.active_deck().unwrap().clone();
+    assert_eq!(deck.champion.as_deref(), Some("OGN-030/298"));
+    assert_eq!(deck.card_count("OGN-030/298"), 1);
+    assert_eq!(deck.sideboard_count("OGN-030/298"), 1);
+
     let _ = std::fs::remove_file(db);
 }

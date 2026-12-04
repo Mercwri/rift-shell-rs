@@ -156,6 +156,9 @@ pub fn card_type(t: Option<&CardType>) -> Style {
     }
 }
 
+/// The chosen champion's group header.
+pub const CHOSEN_CHAMPION: Style = Style::new().fg(ORANGE);
+
 /// A card's type colour.
 pub fn card(c: &Card) -> Style {
     card_type(c.primary_type())

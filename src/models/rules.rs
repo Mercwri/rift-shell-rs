@@ -4,14 +4,15 @@
 //! includes a chosen champion (a champion unit of the legend's champion), a
 //! 12-card rune deck and 3 battlefields. Every card must fall within the
 //! legend's domains, no more than 3 copies of a card name are allowed (runes
-//! aside), and up to 3 signature cards of the legend's champion may be
-//! included.
+//! aside, and the sideboard included), and up to 3 signature cards of the
+//! legend's champion may be included. A sideboard holds up to 10 main deck
+//! cards.
 
 use std::collections::HashMap;
 
 use super::{
-    Card, Deck, Domain, LEGEND_COUNT, MAIN_DECK_MIN, MAX_COPIES_PER_CARD, MAX_SIGNATURE_CARDS,
-    ValidationError, ValidationResult, Zone,
+    Card, Deck, DeckEntry, Domain, LEGEND_COUNT, MAIN_DECK_MIN, MAX_COPIES_PER_CARD,
+    MAX_SIGNATURE_CARDS, SIDEBOARD_MAX, ValidationError, ValidationResult, Zone,
 };
 
 impl Deck {
@@ -29,20 +30,62 @@ pub fn legend<'a>(deck: &Deck, cards: &'a HashMap<String, Card>) -> Option<&'a C
         .find(|c| c.is_legend())
 }
 
-/// The deck's chosen champion: the first champion unit of the legend's
-/// champion. Without a legend, the first champion unit.
+/// The deck's chosen champion.
 pub fn chosen_champion<'a>(deck: &Deck, cards: &'a HashMap<String, Card>) -> Option<&'a Card> {
-    let champion = legend(deck, cards).and_then(|l| l.champion.as_deref());
-    deck.entries
-        .iter()
-        .filter(|e| e.quantity > 0)
-        .filter_map(|e| cards.get(&e.card_code))
-        .find(|c| c.is_champion_unit() && (champion.is_none() || c.champion.as_deref() == champion))
+    cards.get(deck.champion.as_deref()?)
 }
 
 /// The domains a deck may use: its legend's.
 pub fn domain_identity(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<Domain> {
     legend(deck, cards).map_or_else(Vec::new, |l| l.domains.clone())
+}
+
+/// Whether `card` can be the chosen champion of a deck whose legend belongs
+/// to `champion`.
+fn can_be_chosen(card: &Card, champion: &str) -> bool {
+    card.is_champion_unit() && card.champion.as_deref() == Some(champion)
+}
+
+/// Keeps the chosen champion in step with the legend: a chosen champion of
+/// another champion goes back to the entries, and with none, a copy of the
+/// first matching champion unit in the entries is chosen. Without a legend
+/// nothing changes. Returns whether the deck changed.
+pub fn settle_champion(deck: &mut Deck, cards: &HashMap<String, Card>) -> bool {
+    let Some(champion) = legend(deck, cards).and_then(|l| l.champion.clone()) else {
+        return false;
+    };
+    let mut changed = false;
+    if let Some(code) = deck.champion.clone()
+        && cards
+            .get(&code)
+            .is_some_and(|c| !can_be_chosen(c, &champion))
+    {
+        deck.champion = None;
+        deck.add_card(&code);
+        changed = true;
+    }
+    if deck.champion.is_none()
+        && let Some(code) = deck
+            .entries
+            .iter()
+            .filter(|e| e.quantity > 0)
+            .find(|e| {
+                cards
+                    .get(&e.card_code)
+                    .is_some_and(|c| can_be_chosen(c, &champion))
+            })
+            .map(|e| e.card_code.clone())
+    {
+        deck.entries
+            .iter_mut()
+            .find(|e| e.card_code == code)
+            .expect("just found")
+            .quantity -= 1;
+        deck.entries.retain(|e| e.quantity > 0);
+        deck.champion = Some(code);
+        changed = true;
+    }
+    changed
 }
 
 pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> ValidationResult {
@@ -58,25 +101,32 @@ pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> Vali
         });
     };
 
-    // The deck's cards in order, merged by code.
-    let mut entries: Vec<(&Card, i32)> = Vec::new();
-    for e in deck.entries.iter().filter(|e| e.quantity > 0) {
-        let Some(card) = cards.get(&e.card_code) else {
-            push(
-                "unknown_card",
-                format!("{} isn't in the card data", e.card_code),
-                vec![e.card_code.clone()],
-            );
-            continue;
-        };
-        match entries
-            .iter_mut()
-            .find(|(c, _)| c.public_code == card.public_code)
-        {
-            Some((_, q)) => *q += e.quantity,
-            None => entries.push((card, e.quantity)),
+    // The deck's cards in order, merged by code: the main deck (chosen
+    // champion first) and the sideboard.
+    let merge = |list: &[DeckEntry], push: &mut dyn FnMut(&str, String, Vec<String>)| {
+        let mut out: Vec<(&Card, i32)> = Vec::new();
+        for e in list.iter().filter(|e| e.quantity > 0) {
+            let Some(card) = cards.get(&e.card_code) else {
+                push(
+                    "unknown_card",
+                    format!("{} isn't in the card data", e.card_code),
+                    vec![e.card_code.clone()],
+                );
+                continue;
+            };
+            match out
+                .iter_mut()
+                .find(|(c, _)| c.public_code == card.public_code)
+            {
+                Some((_, q)) => *q += e.quantity,
+                None => out.push((card, e.quantity)),
+            }
         }
-    }
+        out
+    };
+    let entries = merge(&deck.main_entries(), &mut push);
+    let sideboard = merge(&deck.sideboard, &mut push);
+    let both = || entries.iter().chain(sideboard.iter());
     let codes = |pred: &dyn Fn(&Card) -> bool| -> Vec<String> {
         entries
             .iter()
@@ -116,33 +166,54 @@ pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> Vali
             Vec::new(),
         );
     }
-    let has_champion = entries.iter().any(|(c, _)| {
-        c.is_champion_unit() && (champion.is_none() || c.champion.as_deref() == champion)
-    });
-    if !has_champion {
-        let message = match champion {
-            Some(name) => format!("No chosen champion: add a {name} champion unit"),
-            None => "No chosen champion: add a champion unit".into(),
-        };
-        push("no_champion", message, Vec::new());
+
+    // The chosen champion.
+    match deck.champion.as_deref().map(|code| (code, cards.get(code))) {
+        None => {
+            let message = match champion {
+                Some(name) => format!("No chosen champion: add a {name} champion unit"),
+                None => "No chosen champion: add a champion unit".into(),
+            };
+            push("no_champion", message, Vec::new());
+        }
+        // Reported as an unknown card above.
+        Some((_, None)) => {}
+        Some((code, Some(card))) => {
+            if !card.is_champion_unit() {
+                push(
+                    "not_a_champion",
+                    format!("{} isn't a champion unit", card.display_name),
+                    vec![code.to_string()],
+                );
+            } else if let Some(champion) = champion.filter(|ch| !can_be_chosen(card, ch)) {
+                push(
+                    "wrong_chosen_champion",
+                    format!(
+                        "{} can't be the chosen champion of a {champion} deck",
+                        card.display_name
+                    ),
+                    vec![code.to_string()],
+                );
+            }
+        }
     }
 
-    // Copies, counted by name across printings.
+    // Copies, counted by name across printings and the sideboard.
     let mut by_name: Vec<(&str, i32, Vec<String>)> = Vec::new();
-    for (card, qty) in entries.iter().filter(|(c, _)| !c.is_rune()) {
+    for (card, qty) in both().filter(|(c, _)| !c.is_rune()) {
         let name = card.display_name.as_str();
         match by_name.iter_mut().find(|(n, _, _)| *n == name) {
             Some((_, q, codes)) => {
                 *q += qty;
-                codes.push(card.public_code.clone());
+                if !codes.contains(&card.public_code) {
+                    codes.push(card.public_code.clone());
+                }
             }
             None => by_name.push((name, *qty, vec![card.public_code.clone()])),
         }
     }
     for (name, qty, codes) in &by_name {
-        let battlefield = entries
-            .iter()
-            .any(|(c, _)| c.display_name == *name && c.is_battlefield());
+        let battlefield = both().any(|(c, _)| c.display_name == *name && c.is_battlefield());
         let max = if battlefield { 1 } else { MAX_COPIES_PER_CARD };
         if *qty > max {
             let message = if battlefield {
@@ -154,7 +225,7 @@ pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> Vali
         }
     }
 
-    // Signature cards.
+    // Signature cards: up to 3 in the deck, and only the legend's.
     let signatures: i32 = entries
         .iter()
         .filter(|(c, _)| c.is_signature())
@@ -168,7 +239,12 @@ pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> Vali
         );
     }
     if let Some(champion) = champion {
-        for (card, _) in entries.iter().filter(|(c, _)| c.is_signature()) {
+        let mut seen = Vec::new();
+        for (card, _) in both().filter(|(c, _)| c.is_signature()) {
+            if seen.contains(&&card.public_code) {
+                continue;
+            }
+            seen.push(&card.public_code);
             if let Some(other) = card.champion.as_deref().filter(|o| *o != champion) {
                 push(
                     "wrong_champion",
@@ -182,10 +258,15 @@ pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> Vali
         }
     }
 
-    // Domain identity.
-    if let Some(identity) = identity {
-        let allowed = |d: &Domain| *d == Domain::Colorless || identity.contains(d);
-        for (card, _) in entries.iter().filter(|(c, _)| !c.is_legend()) {
+    // Domain identity, and no tokens, in the sideboard too.
+    let mut seen = Vec::new();
+    for (card, _) in both().filter(|(c, _)| !c.is_legend()) {
+        if seen.contains(&&card.public_code) {
+            continue;
+        }
+        seen.push(&card.public_code);
+        if let Some(identity) = identity {
+            let allowed = |d: &Domain| *d == Domain::Colorless || identity.contains(d);
             if !card.domains.iter().all(allowed) {
                 let names: Vec<&str> = identity.iter().map(Domain::as_str).collect();
                 push(
@@ -195,14 +276,43 @@ pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> Vali
                 );
             }
         }
+        if card.is_token() {
+            push(
+                "token",
+                format!("{} is a token", card.display_name),
+                vec![card.public_code.clone()],
+            );
+        }
     }
 
-    // Tokens.
-    for (card, _) in entries.iter().filter(|(c, _)| c.is_token()) {
+    // The sideboard: main deck cards only, and up to 10 of them.
+    for (card, _) in &sideboard {
+        let zone = Zone::of(card);
+        if zone != Zone::Main {
+            push(
+                "not_sideboardable",
+                format!(
+                    "{} can't be in the sideboard: it's a {}",
+                    card.display_name,
+                    match zone {
+                        Zone::Legend => "legend",
+                        Zone::Battlefield => "battlefield",
+                        _ => "rune",
+                    }
+                ),
+                vec![card.public_code.clone()],
+            );
+        }
+    }
+    let side_total: i32 = sideboard.iter().map(|(_, q)| q).sum();
+    if side_total > SIDEBOARD_MAX {
         push(
-            "token",
-            format!("{} is a token", card.display_name),
-            vec![card.public_code.clone()],
+            "sideboard_size",
+            format!("{side_total} sideboard cards; the max is {SIDEBOARD_MAX}"),
+            sideboard
+                .iter()
+                .map(|(c, _)| c.public_code.clone())
+                .collect(),
         );
     }
 
@@ -231,7 +341,7 @@ pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> Vali
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{CardType, DeckEntry, Supertype};
+    use crate::models::{Board, CardType, Supertype};
 
     fn card(code: &str, name: &str, types: &[CardType], domains: &[Domain]) -> Card {
         Card {
@@ -281,7 +391,6 @@ mod tests {
         }
         let mut entries = vec![
             DeckEntry::new("L", 1),
-            DeckEntry::new("C", 1),
             DeckEntry::new("S", 3),
             DeckEntry::new("R1", 6),
             DeckEntry::new("R2", 6),
@@ -292,6 +401,7 @@ mod tests {
         // 1 champion + 3 signatures + 12×3 = 40.
         entries.extend((0..12).map(|i| DeckEntry::new(format!("M{i}"), 3)));
         let deck = Deck {
+            champion: Some("C".into()),
             entries,
             ..Default::default()
         };
@@ -342,6 +452,7 @@ mod tests {
         deck.add_card("S2"); // another champion's signature, and a 4th signature
         deck.add_card("R1"); // 13 runes
         deck.add_card("B1"); // duplicate battlefield, and 4 battlefields
+        deck.add_to(Board::Sideboard, "CALM"); // a 2nd off-domain copy
         let result = deck.validate(&cards);
         let by_code = |code: &str| {
             result
@@ -376,13 +487,104 @@ mod tests {
     }
 
     #[test]
-    fn champion_must_match_legend() {
-        let (mut deck, mut cards) = fixture();
+    fn chosen_champion_must_match_legend() {
+        let (deck, mut cards) = fixture();
         cards.get_mut("C").unwrap().champion = Some("Ahri".into());
+        let result = deck.validate(&cards);
+        assert_eq!(codes(&result), vec!["wrong_chosen_champion"]);
+        assert_eq!(result.errors[0].cards, vec!["C"]);
+
+        let (mut deck, cards) = fixture();
+        deck.champion = None;
         deck.add_card("M12");
         let result = deck.validate(&cards);
         assert_eq!(codes(&result), vec!["no_champion"]);
         assert!(result.errors[0].message.contains("Kai'Sa"));
+    }
+
+    #[test]
+    fn sideboard_copies_count_toward_the_limit() {
+        let (mut deck, cards) = fixture();
+        deck.add_to(Board::Sideboard, "M1");
+        let result = deck.validate(&cards);
+        assert_eq!(codes(&result), vec!["too_many_copies"]);
+        // The chosen champion counts too.
+        let (mut deck, cards) = fixture();
+        for _ in 0..3 {
+            deck.add_card("C");
+        }
+        assert_eq!(codes(&deck.validate(&cards)), vec!["too_many_copies"]);
+    }
+
+    #[test]
+    fn sideboard_holds_up_to_ten_main_deck_cards() {
+        let (mut deck, mut cards) = fixture();
+        for i in 0..4 {
+            let code = format!("X{i}");
+            cards.insert(
+                code.clone(),
+                card(&code, &code, &[CardType::Spell], &[Domain::Mind]),
+            );
+        }
+        // 3 + 3 + 3 + 1 = 10.
+        for (code, n) in [("X0", 3), ("X1", 3), ("X2", 3), ("X3", 1)] {
+            for _ in 0..n {
+                deck.add_to(Board::Sideboard, code);
+            }
+        }
+        assert!(deck.validate(&cards).valid);
+
+        deck.add_to(Board::Sideboard, "X3");
+        let result = deck.validate(&cards);
+        assert_eq!(codes(&result), vec!["sideboard_size"]);
+        assert_eq!(
+            result.errors[0].message,
+            "11 sideboard cards; the max is 10"
+        );
+        assert_eq!(result.errors[0].cards, ["X0", "X1", "X2", "X3"]);
+
+        // Legends, runes and battlefields stay out of it.
+        let (mut deck, cards) = fixture();
+        for code in ["L", "R1", "B1"] {
+            deck.add_to(Board::Sideboard, code);
+        }
+        let result = deck.validate(&cards);
+        let flagged: Vec<&ValidationError> = result
+            .errors
+            .iter()
+            .filter(|e| e.code == "not_sideboardable")
+            .collect();
+        let flagged_cards: Vec<&str> = flagged.iter().map(|e| e.cards[0].as_str()).collect();
+        assert_eq!(flagged_cards, ["L", "R1", "B1"]);
+        assert_eq!(
+            flagged[0].message,
+            "Daughter of the Void can't be in the sideboard: it's a legend"
+        );
+    }
+
+    #[test]
+    fn settles_the_chosen_champion() {
+        let (mut deck, mut cards) = fixture();
+        // Champion units added before choosing: one copy is promoted.
+        deck.champion = None;
+        deck.add_card("C");
+        deck.add_card("C");
+        assert!(settle_champion(&mut deck, &cards));
+        assert_eq!(deck.champion.as_deref(), Some("C"));
+        assert_eq!(deck.card_count("C"), 2);
+        assert!(!settle_champion(&mut deck, &cards));
+
+        // One of another champion goes back to the entries; with no
+        // matching unit left there, none is chosen.
+        cards.get_mut("C").unwrap().champion = Some("Ahri".into());
+        assert!(settle_champion(&mut deck, &cards));
+        assert_eq!(deck.champion, None);
+        assert_eq!(deck.card_count("C"), 2);
+
+        // Without a legend nothing changes.
+        let mut deck = Deck::default();
+        deck.add_card("C");
+        assert!(!settle_champion(&mut deck, &cards));
     }
 
     #[test]

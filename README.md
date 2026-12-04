@@ -9,7 +9,9 @@ The interface follows Neovim conventions: a tabline, split windows with winbars,
 
 - **Library**: browse every card with relative line numbers, filter by domain, type, rarity, set, tag and energy/power/might, and search by name as you type. `gd` lists the selected card's champion cards (its legends, champion units and signature cards), and `Ctrl-O` jumps back. Alternate-art, signature and overnumbered printings are hidden until `P`.
 - **Card detail**: art beside the card's stats, with rules text highlighted: `[Keywords]`, `[Action]`/`[Reaction]`, numbers, reminder text, and the game's icons drawn as glyphs (`⑥` energy, `▲■●◆★✚` domain runes, `✦` any rune, `⚔` might, `↷` exhaust). `K` shows the art full size.
-- **Deck window**: the open deck grouped into legend, champions, units, spells, gear, battlefields and runes, with legend/rune/battlefield counts and an energy chart. Rule breaks show as signs beside the cards involved, and `u`/`Ctrl-R` undo and redo edits.
+- **Deck window**: the open deck grouped into legend, chosen champion, units, spells, gear, battlefields, runes and sideboard, with legend/rune/battlefield counts and an energy chart. Rule breaks show as signs beside the cards involved, and `u`/`Ctrl-R` undo and redo edits.
+- **Chosen champion**: the copy of a champion unit matching the legend that starts the game set aside. It counts toward the 40 and the copy limit but is kept apart: its own group, its own decklist section, and never drawn in sample hands. A matching champion unit becomes the chosen champion when there isn't one (including when you add the legend afterwards); other champion units are ordinary units.
+- **Sideboard**: `s` adds a card to the sideboard and `S` removes one. A sideboard holds up to 10 main deck cards; they count toward the copy limit and must fit the legend's domains, but aren't part of the deck's size, curve or hands.
 - **Deck rules**: a card that would break a rule (a 4th copy, a second legend, an off-domain card, another champion's signature card, a 13th rune…) isn't added, and the command line says why.
 - **Decks**: create, rename, clone, delete, import (a decklist file or the clipboard) and export (`.txt`, clipboard, or a PNG image).
 - **Analysis**: the energy × type curve, power costs against runes per domain, legality, the legend/champion/signature line-up, and sample opening hands.
@@ -20,10 +22,11 @@ rift-shell checks the constructed deck rules:
 
 - 1 champion legend. Its two domains are the deck's domains; every other card must be within them (Colorless cards always are).
 - A main deck of at least 40 cards, including a chosen champion: a champion unit of the legend's champion.
-- At most 3 copies of a card name, across all its printings. Runes are exempt.
+- At most 3 copies of a card name, across all its printings and the sideboard. Runes are exempt.
 - At most 3 signature cards in total, all of the legend's champion.
 - A rune deck of exactly 12 runes, and exactly 3 battlefields with different names.
 - No tokens.
+- A sideboard of at most 10 cards, all main deck cards (no legends, runes or battlefields), following the same domain, copy and token rules.
 
 Missing pieces (a short main deck, no legend yet) show as warnings; cards that break a rule show as errors. There is no ban list.
 
@@ -81,9 +84,10 @@ The database lives in the user data directory: `~/.local/share/rift-shell/` on L
 | `Ctrl-e` / `Ctrl-y` | Scroll the card text when it doesn't fit |
 | `a` `+` `Enter` `Ctrl-A` | Add a copy to the open deck |
 | `x` `-` `Del` `Backspace` `Ctrl-X` | Remove a copy |
+| `s` / `S` | Add a copy to / remove one from the sideboard |
 | `h` `l` / `Ctrl-W h` `Ctrl-W l` / `Ctrl-W w` | Focus the card list / deck window, or swap |
 
-With the deck window focused, motions move through the deck and add/remove act on the entry under the cursor.
+With the deck window focused, motions move through the deck and add/remove act on the entry under the cursor: on a sideboard entry they change the sideboard, and removing the chosen champion hands the role to another matching copy if there is one.
 
 ### Decks
 
@@ -103,7 +107,7 @@ With the deck window focused, motions move through the deck and add/remove act o
 
 | Key | Action |
 |-----|--------|
-| `d` | Draw a sample 4-card opening hand (from the main deck, less the chosen champion) |
+| `d` | Draw a sample 4-card opening hand (from the main deck, without the chosen champion) |
 
 ## Commands
 
@@ -142,18 +146,22 @@ Exports and imports use one `<qty> <code> <name>` line per card, under a `#` hea
 
 ```text
 # Legend
-1 OGN-251/298 Loose Cannon
+1 OGN-251/298 Jinx, Loose Cannon
+# Champion
+1 OGN-030/298 Jinx - Demolitionist
 # Main Deck
-3 OGN-030/298 Jinx - Demolitionist
+2 OGN-030/298 Jinx - Demolitionist
 …
 # Battlefields
 1 OGN-275/298 Altar to Unity
 # Runes
 6 OGN-007/298 Fury Rune
 6 OGN-166/298 Chaos Rune
+# Sideboard
+2 OGN-004/298 Cleave
 ```
 
-Imports also accept `<qty> <name>` lines (resolved to the card's standard printing), `3x` quantities, and section headers ending in `:`, as other deck builders write them. Codes match case-insensitively.
+Imports also accept `<qty> <name>` lines (resolved to the card's standard printing, with `", "` or `" - "` between name and subtitle), `3x` quantities, and section headers ending in `:`, as other deck builders write them. Codes match case-insensitively. A `Champion` section sets the chosen champion and a `Sideboard` section fills the sideboard; without a champion section, one is chosen from the deck's champion units.
 
 ## Card data notes
 

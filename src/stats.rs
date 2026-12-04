@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use rand::seq::SliceRandom;
 
-use crate::models::{Card, Deck, Domain, Zone, chosen_champion, domain_identity};
+use crate::models::{Card, Deck, Domain, Zone, domain_identity};
 
 /// One domain's share of a deck: the main-deck cards in it, how many of
 /// those cost power and how much in total, and the runes that pay for it.
@@ -19,7 +19,8 @@ pub struct DomainRow {
 }
 
 /// A row per domain the deck uses: its legend's domains first, then any
-/// other domain its cards or runes bring in. Colorless is left out.
+/// other domain its cards or runes bring in. Colorless is left out, and so
+/// is the sideboard; the chosen champion counts.
 pub fn domain_rows(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<DomainRow> {
     let mut rows: Vec<DomainRow> = domain_identity(deck, cards)
         .into_iter()
@@ -31,7 +32,7 @@ pub fn domain_rows(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<DomainRow>
             runes: 0,
         })
         .collect();
-    for e in deck.entries.iter().filter(|e| e.quantity > 0) {
+    for e in deck.main_entries().iter().filter(|e| e.quantity > 0) {
         let Some(card) = cards.get(&e.card_code) else {
             continue;
         };
@@ -67,25 +68,17 @@ pub fn domain_rows(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<DomainRow>
     rows
 }
 
-/// The cards an opening hand is drawn from: the main deck, less one copy of
-/// the chosen champion, which starts the game set aside.
+/// The cards an opening hand is drawn from: the main deck, less the chosen
+/// champion, which starts the game set aside.
 pub fn draw_pool<'a>(deck: &Deck, cards: &'a HashMap<String, Card>) -> Vec<&'a Card> {
-    let champion = chosen_champion(deck, cards).map(|c| c.public_code.clone());
-    let mut set_aside = false;
     let mut pool = Vec::new();
     for e in &deck.entries {
         let Some(card) = cards.get(&e.card_code) else {
             continue;
         };
-        if Zone::of(card) != Zone::Main {
-            continue;
+        if Zone::of(card) == Zone::Main {
+            pool.extend(std::iter::repeat_n(card, e.quantity.max(0) as usize));
         }
-        let mut n = e.quantity.max(0) as usize;
-        if !set_aside && champion.as_deref() == Some(card.public_code.as_str()) && n > 0 {
-            set_aside = true;
-            n -= 1;
-        }
-        pool.extend(std::iter::repeat_n(card, n));
     }
     pool
 }
@@ -135,9 +128,11 @@ mod tests {
         .map(|c| (c.public_code.clone(), c))
         .collect();
         let deck = Deck {
+            champion: Some("C".into()),
+            sideboard: vec![DeckEntry::new("F", 2)],
             entries: vec![
                 DeckEntry::new("L", 1),
-                DeckEntry::new("C", 2),
+                DeckEntry::new("C", 1),
                 DeckEntry::new("F", 3),
                 DeckEntry::new("M", 2),
                 DeckEntry::new("X", 1),

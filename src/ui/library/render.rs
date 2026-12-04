@@ -53,7 +53,11 @@ pub fn render(m: &Model, frame: &mut Frame, area: Rect) {
     let image = card.and_then(|c| m.image_path(c));
     let in_deck = card
         .zip(m.active_deck.as_ref())
-        .map(|(c, d)| d.card_count(&c.public_code));
+        .map(|(c, d)| detail::InDeck {
+            copies: d.card_count(&c.public_code),
+            sideboard: d.sideboard_count(&c.public_code),
+            chosen: d.champion.as_deref() == Some(c.public_code.as_str()),
+        });
     let diag = card.and_then(|c| m.diagnostics.get(&c.public_code));
     // A new card starts with its text scrolled to the top.
     let code = card.map(|c| c.public_code.clone()).unwrap_or_default();
@@ -230,7 +234,12 @@ fn render_list(m: &Model, frame: &mut Frame, area: Rect) {
         .skip(offset)
         .take(h)
         .map(|(i, card)| {
-            let qty = deck.map_or(0, |d| d.card_count(&card.public_code));
+            let qty = deck.map_or((0, 0), |d| {
+                (
+                    d.card_count(&card.public_code),
+                    d.sideboard_count(&card.public_code),
+                )
+            });
             let line = row(card, &cols, i, m.cursor, focused, qty);
             if i != m.cursor {
                 line
@@ -251,19 +260,21 @@ fn row(
     i: usize,
     cursor: usize,
     focused: bool,
-    qty: i32,
+    (qty, sideboard): (i32, i32),
 ) -> Line<'static> {
     let mut spans = vec![
         line_number(i, cursor, cols.num - 1, focused),
         Span::raw(" "),
     ];
 
-    // Sign column: copies in the deck.
+    // Sign column: copies in the deck, or dimmed, in the sideboard.
     spans.push(if qty > 0 {
         Span::styled(
             fit(&qty.to_string(), SIGN_W),
             theme::DIAG_OK.add_modifier(Modifier::BOLD),
         )
+    } else if sideboard > 0 {
+        Span::styled(fit(&sideboard.to_string(), SIGN_W), theme::COMMENT_STYLE)
     } else {
         Span::raw(" ".repeat(SIGN_W))
     });

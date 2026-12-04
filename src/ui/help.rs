@@ -31,6 +31,7 @@ const LIBRARY: Section = (
         ("C-e C-y", "scroll the card text"),
         ("a + ⏎", "add a copy to the deck"),
         ("x - ⌫", "remove a copy"),
+        ("s S", "add to / remove from the sideboard"),
         ("h l", "focus list / deck window"),
         ("C-w w", "swap window focus"),
     ],

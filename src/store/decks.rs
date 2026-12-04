@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, Row, params};
 use super::Store;
 use crate::models::{Deck, DeckEntry};
 
-const DECK_COLUMNS: &str = "id, name, description, created_at, updated_at";
+const DECK_COLUMNS: &str = "id, name, description, created_at, updated_at, champion";
 
 fn format_time(t: DateTime<Utc>) -> String {
     t.to_rfc3339_opts(SecondsFormat::Secs, true)
@@ -64,18 +64,20 @@ impl Store {
 
         let tx = self.conn.transaction().context("begin tx")?;
         tx.execute(
-            "INSERT INTO decks (id, name, description, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?)
+            "INSERT INTO decks (id, name, description, created_at, updated_at, champion)
+             VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT(id) DO UPDATE SET
                  name        = excluded.name,
                  description = excluded.description,
-                 updated_at  = excluded.updated_at",
+                 updated_at  = excluded.updated_at,
+                 champion    = excluded.champion",
             params![
                 d.id,
                 d.name,
                 d.description,
                 format_time(created_at),
-                format_time(now)
+                format_time(now),
+                d.champion.as_deref().unwrap_or("")
             ],
         )
         .context("upsert deck")?;
@@ -85,13 +87,21 @@ impl Store {
             .context("clear entries")?;
         {
             let mut insert = tx.prepare(
-                "INSERT INTO deck_entries (deck_id, card_code, quantity, sort_order)
-                 VALUES (?, ?, ?, ?)",
+                "INSERT INTO deck_entries (deck_id, card_code, board, quantity, sort_order)
+                 VALUES (?, ?, ?, ?, ?)",
             )?;
-            for (i, entry) in d.entries.iter().enumerate() {
-                insert
-                    .execute(params![d.id, entry.card_code, entry.quantity, i as i64])
-                    .with_context(|| format!("insert entry {}", entry.card_code))?;
+            for (board, entries) in [("main", &d.entries), ("side", &d.sideboard)] {
+                for (i, entry) in entries.iter().enumerate() {
+                    insert
+                        .execute(params![
+                            d.id,
+                            entry.card_code,
+                            board,
+                            entry.quantity,
+                            i as i64
+                        ])
+                        .with_context(|| format!("insert entry {}", entry.card_code))?;
+                }
             }
         }
         tx.commit()?;
@@ -126,14 +136,25 @@ impl Store {
 
     fn hydrate_deck(&self, d: &mut Deck) -> Result<()> {
         let mut stmt = self.conn.prepare(
-            "SELECT card_code, quantity FROM deck_entries WHERE deck_id = ? ORDER BY sort_order",
+            "SELECT card_code, quantity, board FROM deck_entries WHERE deck_id = ? \
+             ORDER BY sort_order",
         )?;
-        d.entries = stmt
+        let rows = stmt
             .query_map([&d.id], |r| {
-                Ok(DeckEntry::new(r.get::<_, String>(0)?, r.get(1)?))
+                Ok((
+                    DeckEntry::new(r.get::<_, String>(0)?, r.get(1)?),
+                    r.get::<_, String>(2)?,
+                ))
             })?
-            .collect::<rusqlite::Result<_>>()
+            .collect::<rusqlite::Result<Vec<_>>>()
             .with_context(|| format!("load entries for deck {}", d.id))?;
+        for (entry, board) in rows {
+            if board == "side" {
+                d.sideboard.push(entry);
+            } else {
+                d.entries.push(entry);
+            }
+        }
         Ok(())
     }
 }
@@ -145,7 +166,9 @@ fn scan_deck(r: &Row) -> rusqlite::Result<Deck> {
         description: r.get(2)?,
         created_at: parse_time(&r.get::<_, String>(3)?),
         updated_at: parse_time(&r.get::<_, String>(4)?),
+        champion: Some(r.get::<_, String>(5)?).filter(|c| !c.is_empty()),
         entries: Vec::new(),
+        sideboard: Vec::new(),
     })
 }
 
@@ -158,6 +181,8 @@ mod tests {
         let mut store = Store::open_in_memory().unwrap();
         let mut deck = Deck {
             name: "test".into(),
+            champion: Some("OGN-039/298".into()),
+            sideboard: vec![DeckEntry::new("OGN-001/298", 2)],
             entries: vec![
                 DeckEntry::new("OGN-001/298", 3),
                 DeckEntry::new("OGN-007/298", 12),
@@ -169,6 +194,8 @@ mod tests {
 
         let loaded = store.load_deck(&deck.id).unwrap().unwrap();
         assert_eq!(loaded.entries, deck.entries);
+        assert_eq!(loaded.sideboard, deck.sideboard);
+        assert_eq!(loaded.champion, deck.champion);
         assert_eq!(loaded.name, "test");
 
         store.rename_deck(&deck.id, "renamed").unwrap();
