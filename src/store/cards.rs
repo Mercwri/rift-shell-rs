@@ -14,7 +14,8 @@ const CARD_COLUMNS: &str = "c.card_code, c.id, c.gallery_id, c.collector_number,
      c.set_code, s.name, c.name, c.subtitle, c.display_name, \
      c.supertype, c.rarity, c.champion, c.energy, c.power, c.might, \
      c.text, c.rich_text, c.alternate_art, c.signature_print, c.overnumbered, \
-     c.orientation, c.image_url, c.image_width, c.image_height, c.image_alt";
+     c.orientation, c.image_url, c.image_width, c.image_height, c.image_alt, \
+     c.might_bonus, c.effect, c.rich_effect";
 
 const CARD_FROM: &str = "FROM cards c LEFT JOIN card_sets s ON s.code = c.set_code";
 
@@ -371,6 +372,9 @@ fn scan_card(r: &Row) -> rusqlite::Result<Card> {
             alt: r.get(24)?,
             artists: Vec::new(),
         },
+        might_bonus: stat(25)?,
+        effect: r.get(26)?,
+        rich_effect: r.get(27)?,
         public_code: code,
         ..Default::default()
     })

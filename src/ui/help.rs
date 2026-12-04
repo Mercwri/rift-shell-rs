@@ -48,6 +48,8 @@ const DECKS: Section = (
         ("x D", "delete (asks first)"),
         ("e", "export (txt, clip, png)"),
         ("i", "import a decklist file or the clipboard"),
+        ("l h", "focus the preview / the list"),
+        ("j k C-d C-u", "in the preview: scroll it"),
         ("C-e C-y", "scroll the preview"),
     ],
 );
@@ -86,6 +88,7 @@ const COMMANDS: Section = (
         (":tag Ionia", "filter by tag"),
         (":champion Jinx", "a champion's cards"),
         (":importcards", "load the card data"),
+        (":updatecards", "fetch the latest from Riot"),
     ],
 );
 

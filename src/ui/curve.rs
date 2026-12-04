@@ -1,6 +1,6 @@
-//! The energy × type "curve" of a main deck: a full grid for the analysis
-//! view and the PNG share image, and a compact energy sparkline for deck
-//! windows.
+//! A main deck's "curves": energy × type and power × type grids for the
+//! analysis view and the PNG share image, and a compact energy sparkline for
+//! deck windows.
 
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -8,17 +8,53 @@ use ratatui::text::{Line, Span};
 use super::theme;
 use crate::models::{CardType, DeckEntry};
 
-/// Columns of the grid; energy above `MAX_ENERGY` clamps into the last
-/// column.
-pub const MIN_ENERGY: i32 = 0;
-pub const MAX_ENERGY: i32 = 9;
+/// A cost a curve is drawn against. Columns run from 0 to `max`; costs
+/// above `max` clamp into the last column, labelled "max+".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Axis {
+    /// What the axis counts, e.g. "Energy".
+    pub name: &'static str,
+    /// A two-letter label for compact charts.
+    pub short: &'static str,
+    pub max: i32,
+}
+
+/// Energy costs run 0 to 12.
+pub const ENERGY: Axis = Axis {
+    name: "Energy",
+    short: "En",
+    max: 9,
+};
+
+/// Power costs run 1 to 4; cards without one fall in the 0 column.
+pub const POWER: Axis = Axis {
+    name: "Power",
+    short: "Pw",
+    max: 4,
+};
 
 const CAT_W: usize = 4; // label column width
-const COL_W: usize = 3; // per-energy and Σ column width
-const ENERGIES: usize = (MAX_ENERGY + 1) as usize;
+const COL_W: usize = 3; // per-cost and Σ column width
 
-/// The rendered width of a grid/bar line, in cells.
-pub const GRID_WIDTH: usize = CAT_W + (MAX_ENERGY - MIN_ENERGY + 1) as usize * COL_W + COL_W;
+impl Axis {
+    fn columns(self) -> usize {
+        (self.max + 1) as usize
+    }
+
+    /// The rendered width of a grid/bar line, in cells.
+    pub fn width(self) -> usize {
+        CAT_W + self.columns() * COL_W + COL_W
+    }
+
+    /// A column's label: the last one holds everything above it.
+    fn label(self, cost: i32) -> String {
+        if cost == self.max {
+            format!("{cost}+")
+        } else {
+            cost.to_string()
+        }
+    }
+}
 
 /// Lines [`Data::grid`] produces.
 pub const GRID_LINES: usize = 6;
@@ -29,11 +65,13 @@ pub const SPARK_LINES: usize = 4;
 const CAT_KINDS: [CardType; 3] = [CardType::Unit, CardType::Spell, CardType::Gear];
 const CAT_LABELS: [&str; 3] = ["Unt", "Spl", "Gea"];
 
-/// Tallied counts for a deck.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Tallied counts for a deck along one axis.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Data {
-    counts: [[i32; ENERGIES]; 3],
-    totals: [i32; ENERGIES],
+    axis: Axis,
+    /// Per type, per column.
+    counts: [Vec<i32>; 3],
+    totals: Vec<i32>,
     grand: i32,
 }
 
@@ -62,87 +100,94 @@ impl Glyphs {
 }
 
 impl Data {
-    /// Tallies deck entries by type and energy. `stat` resolves a card code
-    /// to its type and energy cost; codes it returns `None` for (unknown
-    /// cards, and those outside the main deck) are skipped.
-    pub fn compute(entries: &[DeckEntry], stat: impl Fn(&str) -> Option<(CardType, i32)>) -> Data {
-        let mut d = Data::default();
+    /// Tallies deck entries by type and cost along `axis`. `stat` resolves
+    /// a card code to its type and cost; codes it returns `None` for
+    /// (unknown cards, and those outside the main deck) are skipped.
+    pub fn compute(
+        axis: Axis,
+        entries: &[DeckEntry],
+        stat: impl Fn(&str) -> Option<(CardType, i32)>,
+    ) -> Data {
+        let n = axis.columns();
+        let mut d = Data {
+            axis,
+            counts: [vec![0; n], vec![0; n], vec![0; n]],
+            totals: vec![0; n],
+            grand: 0,
+        };
         for e in entries {
-            let Some((cat, lv)) = stat(&e.card_code) else {
+            let Some((cat, cost)) = stat(&e.card_code) else {
                 continue;
             };
-            let lv = lv.clamp(0, MAX_ENERGY) as usize;
-            d.totals[lv] += e.quantity;
+            let col = cost.clamp(0, axis.max) as usize;
+            d.totals[col] += e.quantity;
             d.grand += e.quantity;
             if let Some(ci) = CAT_KINDS.iter().position(|k| *k == cat) {
-                d.counts[ci][lv] += e.quantity;
+                d.counts[ci][col] += e.quantity;
             }
         }
         d
     }
 
-    /// Header, one row per category, a divider and a totals row, as plain
-    /// text.
+    fn costs(&self) -> std::ops::RangeInclusive<i32> {
+        0..=self.axis.max
+    }
+
+    /// Header, one row per type, a divider and a totals row, as plain text.
     pub fn grid_text(&self, glyphs: Glyphs) -> Vec<String> {
         let mut lines = Vec::with_capacity(GRID_LINES);
         let mut hdr = " ".repeat(CAT_W);
-        for lv in MIN_ENERGY..=MAX_ENERGY {
-            hdr += &format!("{:>COL_W$}", axis_label(lv));
+        for c in self.costs() {
+            hdr += &format!("{:>COL_W$}", self.axis.label(c));
         }
         hdr += &format!("{:>COL_W$}", "Σ");
         lines.push(hdr);
 
         for (ci, label) in CAT_LABELS.iter().enumerate() {
             let mut row = format!("{label:<CAT_W$}");
-            let mut total = 0;
-            for lv in MIN_ENERGY..=MAX_ENERGY {
-                let n = self.counts[ci][lv as usize];
-                total += n;
-                row += &cell(n);
+            for n in &self.counts[ci] {
+                row += &cell(*n);
             }
-            row += &cell(total);
+            row += &cell(self.counts[ci].iter().sum());
             lines.push(row);
         }
 
-        lines.push(glyphs.divider().repeat(GRID_WIDTH));
+        lines.push(glyphs.divider().repeat(self.axis.width()));
 
         let mut tot = format!("{:<CAT_W$}", "Tot");
-        for lv in MIN_ENERGY..=MAX_ENERGY {
-            tot += &cell(self.totals[lv as usize]);
+        for n in &self.totals {
+            tot += &cell(*n);
         }
         tot += &cell(self.grand);
         lines.push(tot);
         lines
     }
 
-    /// An energy-distribution bar chart `height` rows tall plus an axis row,
+    /// A cost-distribution bar chart `height` rows tall plus an axis row,
     /// as plain text.
     pub fn bars_text(&self, height: i32, glyphs: Glyphs) -> Vec<String> {
-        let max_v = (MIN_ENERGY..=MAX_ENERGY)
-            .map(|lv| self.totals[lv as usize])
-            .max()
-            .unwrap_or(0);
+        let max_v = self.totals.iter().copied().max().unwrap_or(0);
         let mut lines = Vec::new();
         for row in (1..=height).rev() {
             let mut line = " ".repeat(CAT_W);
-            for lv in MIN_ENERGY..=MAX_ENERGY {
-                let filled = max_v > 0 && self.totals[lv as usize] * height / max_v >= row;
+            for n in &self.totals {
+                let filled = max_v > 0 && n * height / max_v >= row;
                 let c = if filled { glyphs.bar() } else { " " };
                 line += &format!("{c:>COL_W$}");
             }
             lines.push(line);
         }
         let mut axis = " ".repeat(CAT_W);
-        for lv in MIN_ENERGY..=MAX_ENERGY {
-            axis += &format!("{:>COL_W$}", axis_label(lv));
+        for c in self.costs() {
+            axis += &format!("{:>COL_W$}", self.axis.label(c));
         }
         lines.push(axis);
         lines
     }
 
-    /// Per-energy totals for the energy costs the grid shows.
-    pub fn energy_totals(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
-        (MIN_ENERGY..=MAX_ENERGY).map(|lv| (lv, self.totals[lv as usize]))
+    /// Per-cost totals.
+    pub fn totals(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.costs().zip(self.totals.iter().copied())
     }
 
     /// The grid with each cell highlighted: types in their colour,
@@ -150,9 +195,9 @@ impl Data {
     pub fn grid(&self) -> Vec<Line<'static>> {
         let mut lines = Vec::with_capacity(GRID_LINES);
         let mut hdr = vec![Span::styled(" ".repeat(CAT_W), theme::LABEL)];
-        for lv in MIN_ENERGY..=MAX_ENERGY {
+        for c in self.costs() {
             hdr.push(Span::styled(
-                format!("{:>COL_W$}", axis_label(lv)),
+                format!("{:>COL_W$}", self.axis.label(c)),
                 theme::LABEL,
             ));
         }
@@ -164,20 +209,20 @@ impl Data {
                 format!("{label:<CAT_W$}"),
                 theme::card_type(Some(&CAT_KINDS[ci])),
             )];
-            for lv in MIN_ENERGY..=MAX_ENERGY {
-                row.push(styled_cell(self.counts[ci][lv as usize], theme::NUMBER));
+            for n in &self.counts[ci] {
+                row.push(styled_cell(*n, theme::NUMBER));
             }
             row.push(styled_cell(self.counts[ci].iter().sum(), theme::NUMBER));
             lines.push(Line::from(row));
         }
         lines.push(Line::styled(
-            Glyphs::Unicode.divider().repeat(GRID_WIDTH),
+            Glyphs::Unicode.divider().repeat(self.axis.width()),
             theme::NON_TEXT,
         ));
         let bold = theme::NUMBER.add_modifier(Modifier::BOLD);
         let mut tot = vec![Span::styled(format!("{:<CAT_W$}", "Tot"), theme::LABEL)];
-        for lv in MIN_ENERGY..=MAX_ENERGY {
-            tot.push(styled_cell(self.totals[lv as usize], bold));
+        for n in &self.totals {
+            tot.push(styled_cell(*n, bold));
         }
         tot.push(styled_cell(self.grand, bold));
         lines.push(Line::from(tot));
@@ -201,16 +246,19 @@ impl Data {
             .collect()
     }
 
-    /// A compact energy chart: two rows of eighth-block bars, the count
-    /// under each bar, and the energy axis ([`SPARK_LINES`] lines).
+    /// A compact chart: two rows of eighth-block bars, the count under each
+    /// bar, and the axis ([`SPARK_LINES`] lines).
     pub fn spark(&self) -> Vec<Line<'static>> {
         const EIGHTHS: [&str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
-        let max = self.energy_totals().map(|(_, n)| n).max().unwrap_or(0);
+        let max = self.totals.iter().copied().max().unwrap_or(0);
         let mut top = vec![Span::raw(" ".repeat(CAT_W))];
         let mut bottom = vec![Span::styled(format!("{:<CAT_W$}", ""), theme::LABEL)];
         let mut counts = vec![Span::styled(format!("{:<CAT_W$}", "#"), theme::LABEL)];
-        let mut axis = vec![Span::styled(format!("{:<CAT_W$}", "En"), theme::LABEL)];
-        for (lv, n) in self.energy_totals() {
+        let mut axis = vec![Span::styled(
+            format!("{:<CAT_W$}", self.axis.short),
+            theme::LABEL,
+        )];
+        for (c, n) in self.totals() {
             // 16 steps over two rows; any card shows at least a sliver.
             let h = if max == 0 || n == 0 {
                 0
@@ -228,7 +276,7 @@ impl Data {
             bottom.push(bar(b));
             counts.push(styled_cell(n, theme::NUMBER));
             axis.push(Span::styled(
-                format!("{:>COL_W$}", axis_label(lv)),
+                format!("{:>COL_W$}", self.axis.label(c)),
                 theme::LABEL,
             ));
         }
@@ -238,15 +286,6 @@ impl Data {
             Line::from(counts),
             Line::from(axis),
         ]
-    }
-}
-
-/// An energy column's label: the last one holds everything above it.
-fn axis_label(energy: i32) -> String {
-    if energy == MAX_ENERGY {
-        format!("{energy}+")
-    } else {
-        energy.to_string()
     }
 }
 
@@ -280,7 +319,7 @@ mod tests {
             DeckEntry::new("x1", 2), // unknown -> skipped
             DeckEntry::new("u9", 1), // Unit 12 -> clamped to 9+
         ];
-        let d = Data::compute(&entries, |code| match code {
+        let d = Data::compute(ENERGY, &entries, |code| match code {
             "u1" => Some((CardType::Unit, 2)),
             "u2" => Some((CardType::Unit, 4)),
             "s1" => Some((CardType::Spell, 1)),
@@ -292,7 +331,7 @@ mod tests {
         assert_eq!(d.grand, 3 + 2 + 3 + 1 + 1);
         assert_eq!(d.counts[0][2], 3);
         assert_eq!(d.counts[0][4], 2);
-        assert_eq!(d.counts[0][MAX_ENERGY as usize], 1, "energy 12 not clamped");
+        assert_eq!(d.counts[0][ENERGY.max as usize], 1, "energy 12 not clamped");
         assert_eq!(d.totals[0], 1);
 
         let grid = d.grid_text(Glyphs::Unicode);
@@ -300,13 +339,27 @@ mod tests {
         assert_eq!(grid[0], "      0  1  2  3  4  5  6  7  8 9+  Σ");
         assert!(grid[1].starts_with("Unt"));
         assert!(grid[5].starts_with("Tot"));
-        assert!(grid.iter().all(|l| l.chars().count() == GRID_WIDTH));
+        assert!(grid.iter().all(|l| l.chars().count() == ENERGY.width()));
         assert_eq!(grid[1], "Unt   ·  ·  3  ·  2  ·  ·  ·  ·  1  6");
     }
 
     #[test]
+    fn power_grid() {
+        let entries = vec![DeckEntry::new("a", 3), DeckEntry::new("b", 2)];
+        let d = Data::compute(POWER, &entries, |code| match code {
+            "a" => Some((CardType::Spell, 0)),
+            _ => Some((CardType::Unit, 2)),
+        });
+        let grid = d.grid_text(Glyphs::Ascii);
+        assert_eq!(grid[0], "      0  1  2  3 4+  Σ");
+        assert_eq!(grid[1], "Unt   ·  ·  2  ·  ·  2");
+        assert_eq!(grid[2], "Spl   3  ·  ·  ·  ·  3");
+        assert!(grid.iter().all(|l| l.chars().count() == POWER.width()));
+    }
+
+    #[test]
     fn bars_line_count() {
-        let d = Data::compute(&[], |_| None);
+        let d = Data::compute(ENERGY, &[], |_| None);
         assert_eq!(d.bars_text(4, Glyphs::Ascii).len(), 5);
         assert_eq!(d.bars(4).len(), 5);
         assert_eq!(d.spark().len(), SPARK_LINES);

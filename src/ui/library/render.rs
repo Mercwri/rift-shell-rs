@@ -300,7 +300,11 @@ fn row(
 
     spans.push(num_cell(card.energy, STAT_W));
     spans.push(num_cell(card.power, STAT_W));
-    spans.push(num_cell(card.might, STAT_W));
+    // Equipment shows the might it gives instead.
+    spans.push(match (card.might, card.might_bonus) {
+        (None, Some(bonus)) => Span::styled(pad_left(&format!("+{bonus}"), STAT_W), theme::NUMBER),
+        (might, _) => num_cell(might, STAT_W),
+    });
 
     spans.push(Span::raw(" "));
     let dots = domain_dots(&card.domains);

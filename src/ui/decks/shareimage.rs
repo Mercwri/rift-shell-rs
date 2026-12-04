@@ -1,5 +1,6 @@
 //! Renders a deck as a shareable PNG: a grid of card thumbnails with counts,
-//! then curve, power and champion panels mirroring the analysis screen.
+//! then energy curve, power curve, power and champion panels mirroring the
+//! analysis screen.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -16,7 +17,7 @@ use crate::models::{
 };
 use crate::stats;
 use crate::store::SharedStore;
-use crate::ui::curve::Glyphs;
+use crate::ui::curve::{self, Axis, Glyphs};
 use crate::ui::deckview;
 use crate::ui::library::art::{decode_image, download_art, local_name};
 use crate::ui::msg::{Cmd, ExportOutcome, Msg, err_string};
@@ -227,8 +228,8 @@ pub fn export_image_cmd(deck: Deck, store: SharedStore, image_dir: Option<PathBu
 }
 
 /// Lays out the deck as a title, a grid of card thumbnails with quantity
-/// labels, and a row of three panels (curve grid, power and runes by
-/// domain, champion and legality).
+/// labels, and a row of four panels (energy and power curves, power and
+/// runes by domain, champion and legality).
 pub fn render_deck_image(
     deck: &Deck,
     cards: &HashMap<String, Card>,
@@ -246,12 +247,13 @@ pub fn render_deck_image(
     let grid_w = cols * cell_w + CELL_GAP;
     let grid_h = rows * cell_h + CELL_GAP;
 
-    let curve_lines = curve_grid_lines(deck, cards);
+    let energy_lines = curve_grid_lines(curve::ENERGY, deck, cards);
+    let power_curve_lines = curve_grid_lines(curve::POWER, deck, cards);
     let power_lines = power_lines(deck, cards);
     let deck_lines = deck_lines(deck, cards);
 
     let body = Face::new(&MONO, 13.0);
-    let widest = [&curve_lines, &power_lines, &deck_lines]
+    let widest = [&energy_lines, &power_curve_lines, &power_lines, &deck_lines]
         .iter()
         .flat_map(|ls| ls.iter())
         .map(|l| body.measure(l))
@@ -259,7 +261,7 @@ pub fn render_deck_image(
         .unwrap_or(0);
     let min_panel_w = (widest + PANEL_PAD * 2).max(PANEL_MIN_W);
 
-    let canvas_w = (grid_w + MARGIN * 2).max(min_panel_w * 3 + PANEL_GAP * 2 + MARGIN * 2);
+    let canvas_w = (grid_w + MARGIN * 2).max(min_panel_w * 4 + PANEL_GAP * 3 + MARGIN * 2);
     let canvas_h = MARGIN + TITLE_H + grid_h + PANEL_GAP + PANEL_H + MARGIN;
     let mut c = Canvas::new(canvas_w, canvas_h);
 
@@ -306,22 +308,20 @@ pub fn render_deck_image(
         );
     }
 
-    // Bottom panels: curve grid · power and runes · champion and legality
+    // Bottom panels: energy curve · power curve · power and runes ·
+    // champion and legality
     let panel_y = grid_top + grid_h + PANEL_GAP;
-    let panel_w = (canvas_w - MARGIN * 2 - PANEL_GAP * 2) / 3;
-    let p1 = MARGIN;
-    let p2 = p1 + panel_w + PANEL_GAP;
-    let p3 = p2 + panel_w + PANEL_GAP;
-    c.panel(p1, panel_y, panel_w, PANEL_H, "Curve", &curve_lines);
-    c.panel(
-        p2,
-        panel_y,
-        panel_w,
-        PANEL_H,
-        "Power and runes",
-        &power_lines,
-    );
-    c.panel(p3, panel_y, panel_w, PANEL_H, "Deck", &deck_lines);
+    let panel_w = (canvas_w - MARGIN * 2 - PANEL_GAP * 3) / 4;
+    let panels = [
+        ("Energy curve", &energy_lines),
+        ("Power curve", &power_curve_lines),
+        ("Power and runes", &power_lines),
+        ("Deck", &deck_lines),
+    ];
+    for (i, (title, lines)) in panels.into_iter().enumerate() {
+        let x = MARGIN + i as i32 * (panel_w + PANEL_GAP);
+        c.panel(x, panel_y, panel_w, PANEL_H, title, lines);
+    }
 
     c.img
 }
@@ -366,9 +366,10 @@ fn load_card_thumb(image_dir: Option<&Path>, card: &Card) -> Option<RgbaImage> {
     })
 }
 
-/// The main deck's energy × type grid plus bar chart, in ASCII.
-fn curve_grid_lines(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<String> {
-    let d = deckview::curve(deck, cards);
+/// The main deck's cost × type grid along `axis`, plus a bar chart, in
+/// ASCII.
+fn curve_grid_lines(axis: Axis, deck: &Deck, cards: &HashMap<String, Card>) -> Vec<String> {
+    let d = deckview::curve(axis, deck, cards);
     let mut lines = d.grid_text(Glyphs::Ascii);
     lines.extend(d.bars_text(4, Glyphs::Ascii));
     lines

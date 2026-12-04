@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::io::stdout;
+use std::path::Path;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -9,13 +10,79 @@ use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event,
 use crossterm::execute;
 use ratatui::DefaultTerminal;
 
+use rift_shell::gallery;
+use rift_shell::models::{CARDS_PATH, Snapshot};
 use rift_shell::store::{self, SharedStore, Store};
 use rift_shell::ui::{App, Cmd, Key, Msg};
+
+/// `rift-shell update-cards`: fetches the card data and writes it to
+/// `path`, unless it looks broken next to what's there already.
+fn update_cards(path: &Path) -> ! {
+    let result = (|| -> anyhow::Result<(Snapshot, Vec<String>)> {
+        eprintln!("Fetching card data from Riot's card gallery…");
+        let mut snapshot = gallery::fetch_snapshot(&mut gallery::Http::default())?;
+        let mut kept = Vec::new();
+        if path.exists() {
+            let old = Snapshot::load(path)?;
+            let sets: Vec<String> = old.sets.iter().map(|s| s.id.clone()).collect();
+            gallery::check_refresh(&snapshot, old.cards.len(), &sets)?;
+            kept = gallery::carry_forward(&mut snapshot, &old);
+        }
+        snapshot.save(path)?;
+        Ok((snapshot, kept))
+    })();
+    match result {
+        Ok((s, kept)) => {
+            if !kept.is_empty() {
+                eprintln!(
+                    "Kept {} cards the gallery no longer lists: {}",
+                    kept.len(),
+                    kept.join(", ")
+                );
+            }
+            eprintln!(
+                "Saved {} printings across {} sets to {}",
+                s.total,
+                s.sets.len(),
+                path.display()
+            );
+            std::process::exit(0);
+        }
+        Err(e) => {
+            eprintln!("update-cards failed: {e:#}");
+            std::process::exit(1);
+        }
+    }
+}
 
 /// How long quitting waits for in-flight background work (e.g. a deck save).
 const QUIT_GRACE: Duration = Duration::from_secs(2);
 
+const USAGE: &str = "\
+usage: rift-shell                     open the deck builder
+       rift-shell update-cards [file] fetch the card data from Riot's card
+                                      gallery into file (default data/cards.json)";
+
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [] => {}
+        ["update-cards"] => update_cards(Path::new(CARDS_PATH)),
+        ["update-cards", file] => update_cards(Path::new(file)),
+        ["-h" | "--help" | "help"] => {
+            println!("{USAGE}");
+            return;
+        }
+        _ => {
+            eprintln!("{USAGE}");
+            std::process::exit(2);
+        }
+    }
     let store = match Store::new() {
         Ok(s) => s,
         Err(e) => {

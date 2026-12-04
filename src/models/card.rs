@@ -1,5 +1,10 @@
-//! Card and catalog types for the `riftbound-card-data` snapshot
-//! (`data/riftbound-card-data/data/cards.json`, schema version 1).
+//! Card types, and the card data snapshot (`data/cards.json`) they're
+//! loaded from.
+//!
+//! A [`Snapshot`] is the card data as fetched from Riot's card gallery (see
+//! [`crate::gallery`]), one [`CardRecord`] per printing. A [`Catalog`] is the
+//! snapshot ready to use: each record turned into a [`Card`], with
+//! corrections applied and champions linked.
 //!
 //! Each [`Card`] is one *printing*: alternate-art, signature and overnumbered
 //! versions of the same card are separate records with distinct `id`s. Match
@@ -8,21 +13,25 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+use super::corrections::apply_corrections;
 
 /// Default location of the card snapshot, relative to the repository root.
-pub const CARDS_PATH: &str = "data/riftbound-card-data/data/cards.json";
+pub const CARDS_PATH: &str = "data/cards.json";
 
-/// The snapshot schema version this model understands.
-pub const SCHEMA_VERSION: u32 = 1;
+/// The snapshot schema version written. Version 1 (the format of the
+/// `riftbound-card-data` repository) lacks a card's granted effect and might
+/// bonus; it still loads.
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Declares a string-backed enum: known values get their own variant, and
 /// anything else found in the data is preserved verbatim in `Other`.
 macro_rules! string_enum {
     ($(#[$meta:meta])* $name:ident { $($variant:ident => $s:literal),+ $(,)? }) => {
         $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
-        #[serde(from = "String")]
+        #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize, Serialize)]
+        #[serde(from = "String", into = "String")]
         pub enum $name {
             $($variant,)+
             Other(String),
@@ -62,6 +71,15 @@ macro_rules! string_enum {
         impl From<String> for $name {
             fn from(s: String) -> Self {
                 Self::from(s.as_str())
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(v: $name) -> String {
+                match v {
+                    $name::Other(s) => s,
+                    known => known.as_str().to_string(),
+                }
             }
         }
 
@@ -113,7 +131,7 @@ string_enum!(Orientation {
 });
 
 /// A set as listed in the snapshot's top-level `sets` array.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SetInfo {
     /// e.g. "OGN"
     pub id: String,
@@ -136,7 +154,7 @@ pub struct CardSet {
 }
 
 /// The set a card belongs to.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SetRef {
     pub id: String,
     pub name: String,
@@ -147,7 +165,7 @@ pub struct SetRef {
 ///
 /// `signature` here is the signature *printing* (artist-signed `*` codes),
 /// unrelated to [`Supertype::Signature`] cards.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Printing {
     pub alternate_art: bool,
     pub signature: bool,
@@ -161,11 +179,13 @@ impl Printing {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Image {
     /// Exact CDN URL from Riot. Don't rebuild it from other fields.
     pub url: String,
+    #[serde(default)]
     pub width: u32,
+    #[serde(default)]
     pub height: u32,
     /// Accessible description, e.g. "Riftbound Unit: Blazing Scorcher. …"
     pub alt: String,
@@ -175,7 +195,7 @@ pub struct Image {
 
 /// One printing of a card.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(from = "RawCard")]
+#[serde(from = "CardRecord")]
 pub struct Card {
     // Identity
     /// Normalized gallery ID, e.g. "ogn-001-298" or "ogn-299*-298". Unique.
@@ -209,6 +229,8 @@ pub struct Card {
     pub power: Option<u8>,
     /// Unit strength. Not a cost.
     pub might: Option<u8>,
+    /// Might an equipment gear gives the unit it's attached to.
+    pub might_bonus: Option<u8>,
 
     // Text
     /// Plain rules text, with icon codes like `:rb_energy_2:` and keywords
@@ -216,6 +238,11 @@ pub struct Card {
     pub text: String,
     /// Upstream HTML rules text. Not sanitized.
     pub rich_text: String,
+    /// What an equipment gear gives the unit it's attached to, which speaks
+    /// as that unit ("deal 4 to me"). Empty for most cards.
+    pub effect: String,
+    /// Upstream HTML of `effect`. Not sanitized.
+    pub rich_effect: String,
     pub tags: Vec<String>,
 
     pub printing: Printing,
@@ -327,50 +354,62 @@ pub fn link_champions(cards: &mut [Card]) {
     }
 }
 
-/// The card exactly as it appears in the JSON.
-#[derive(Debug, Deserialize)]
-struct RawCard {
-    id: String,
-    gallery_id: String,
-    public_code: Option<String>,
-    collector_number: u32,
-    name: String,
-    subtitle: Option<String>,
-    display_name: String,
-    set: SetRef,
+/// One printing as stored in a [`Snapshot`]: Riot's gallery record,
+/// normalized but otherwise as Riot has it, errors included.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct CardRecord {
+    pub id: String,
+    pub gallery_id: String,
+    pub public_code: Option<String>,
+    #[serde(default)]
+    pub collector_number: Option<u32>,
+    pub name: String,
+    pub subtitle: Option<String>,
+    pub display_name: String,
+    pub set: SetRef,
     #[serde(rename = "type")]
-    card_type: Option<CardType>,
-    supertype: Option<Supertype>,
-    rarity: Rarity,
+    pub card_type: Option<CardType>,
+    pub supertype: Option<Supertype>,
+    pub rarity: Option<Rarity>,
     #[serde(default)]
-    domains: Vec<Domain>,
-    attributes: RawAttributes,
-    text: RawText,
+    pub domains: Vec<Domain>,
     #[serde(default)]
-    tags: Vec<String>,
+    pub attributes: Attributes,
     #[serde(default)]
-    printing: Printing,
-    image: Image,
-    orientation: Option<Orientation>,
+    pub text: Text,
+    /// Added in schema version 2.
+    #[serde(default)]
+    pub effect: Text,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub printing: Printing,
+    pub image: Image,
+    pub orientation: Option<Orientation>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
-struct RawAttributes {
-    energy: Option<u8>,
-    power: Option<u8>,
-    might: Option<u8>,
+pub struct Attributes {
+    pub energy: Option<u8>,
+    pub power: Option<u8>,
+    pub might: Option<u8>,
+    /// Added in schema version 2.
+    pub might_bonus: Option<u8>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+/// Card text in two forms.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
-struct RawText {
-    plain: Option<String>,
-    rich: Option<String>,
+pub struct Text {
+    /// Plain text, with icon codes like `:rb_might:` left in.
+    pub plain: String,
+    /// Upstream HTML. Not sanitized.
+    pub rich: String,
 }
 
-impl From<RawCard> for Card {
-    fn from(raw: RawCard) -> Self {
+impl From<CardRecord> for Card {
+    fn from(raw: CardRecord) -> Self {
         let types = card_types(raw.card_type.as_ref(), &raw.image.alt);
         Card {
             // Every record has a code today. Fall back to the ID so the field
@@ -378,20 +417,23 @@ impl From<RawCard> for Card {
             public_code: raw.public_code.unwrap_or_else(|| raw.id.clone()),
             id: raw.id,
             gallery_id: raw.gallery_id,
-            collector_number: raw.collector_number,
+            collector_number: raw.collector_number.unwrap_or(0),
             name: raw.name,
             subtitle: raw.subtitle,
             display_name: raw.display_name,
             set: raw.set,
             types,
             supertype: raw.supertype,
-            rarity: raw.rarity,
+            rarity: raw.rarity.unwrap_or_default(),
             domains: raw.domains,
             energy: raw.attributes.energy,
             power: raw.attributes.power,
             might: raw.attributes.might,
-            text: raw.text.plain.unwrap_or_default(),
-            rich_text: raw.text.rich.unwrap_or_default(),
+            might_bonus: raw.attributes.might_bonus,
+            text: raw.text.plain,
+            rich_text: raw.text.rich,
+            effect: raw.effect.plain,
+            rich_effect: raw.effect.rich,
             tags: raw.tags,
             printing: raw.printing,
             image: raw.image,
@@ -431,36 +473,106 @@ pub fn card_types(listed: Option<&CardType>, alt: &str) -> Vec<CardType> {
         .collect()
 }
 
-/// The whole snapshot file.
-#[derive(Debug, Clone, Deserialize)]
+/// Where a snapshot came from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Source {
+    pub name: String,
+    pub page: String,
+    pub cards: String,
+    pub sets: String,
+}
+
+/// The card data file: Riot's gallery as fetched, one record per printing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Snapshot {
+    pub schema_version: u32,
+    /// e.g. "en_US"
+    pub locale: String,
+    /// ISO 8601 timestamp of the fetch.
+    pub fetched_at: String,
+    #[serde(default)]
+    pub source: Source,
+    pub total: u32,
+    pub sets: Vec<SetInfo>,
+    pub cards: Vec<CardRecord>,
+}
+
+impl Snapshot {
+    pub fn from_slice(data: &[u8]) -> Result<Snapshot> {
+        let snapshot: Snapshot = serde_json::from_slice(data).context("decode card data")?;
+        if !(1..=SCHEMA_VERSION).contains(&snapshot.schema_version) {
+            bail!(
+                "unsupported card data schema version {} (expected 1 to {SCHEMA_VERSION})",
+                snapshot.schema_version
+            );
+        }
+        Ok(snapshot)
+    }
+
+    pub fn load(path: impl AsRef<Path>) -> Result<Snapshot> {
+        let path = path.as_ref();
+        let data = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
+        Self::from_slice(&data).with_context(|| format!("load {}", path.display()))
+    }
+
+    /// Writes the snapshot as indented JSON to `path`, through a temporary
+    /// file so a failure never leaves it half written.
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
+        let path = path.as_ref();
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+        }
+        let mut json = serde_json::to_string_pretty(self).context("encode card data")?;
+        json.push('\n');
+        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+        let result = std::fs::write(&tmp, json)
+            .and_then(|()| std::fs::rename(&tmp, path))
+            .with_context(|| format!("write {}", path.display()));
+        if result.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        result
+    }
+}
+
+/// The card data, ready to use.
+#[derive(Debug, Clone)]
 pub struct Catalog {
     pub schema_version: u32,
     /// e.g. "en_US"
     pub locale: String,
-    /// ISO 8601 timestamp of the upstream fetch.
+    /// ISO 8601 timestamp of the fetch.
     pub fetched_at: String,
     pub total: u32,
     pub sets: Vec<SetInfo>,
     pub cards: Vec<Card>,
 }
 
+impl From<Snapshot> for Catalog {
+    /// Turns each record into a [`Card`], corrects Riot's known errors (see
+    /// [`apply_corrections`]) and links champions.
+    fn from(s: Snapshot) -> Catalog {
+        let mut cards: Vec<Card> = s.cards.into_iter().map(Card::from).collect();
+        apply_corrections(&mut cards);
+        link_champions(&mut cards);
+        Catalog {
+            schema_version: s.schema_version,
+            locale: s.locale,
+            fetched_at: s.fetched_at,
+            total: s.total,
+            sets: s.sets,
+            cards,
+        }
+    }
+}
+
 impl Catalog {
     pub fn from_slice(data: &[u8]) -> Result<Catalog> {
-        let mut catalog: Catalog = serde_json::from_slice(data).context("decode card catalog")?;
-        if catalog.schema_version != SCHEMA_VERSION {
-            bail!(
-                "unsupported card data schema version {} (expected {SCHEMA_VERSION})",
-                catalog.schema_version
-            );
-        }
-        link_champions(&mut catalog.cards);
-        Ok(catalog)
+        Snapshot::from_slice(data).map(Catalog::from)
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Catalog> {
-        let path = path.as_ref();
-        let data = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
-        Self::from_slice(&data).with_context(|| format!("load {}", path.display()))
+        Snapshot::load(path).map(Catalog::from)
     }
 
     pub fn card(&self, id: &str) -> Option<&Card> {

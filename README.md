@@ -14,7 +14,7 @@ The interface follows Neovim conventions: a tabline, split windows with winbars,
 - **Sideboard**: `s` adds a card to the sideboard and `S` removes one. A sideboard holds up to 10 main deck cards; they count toward the copy limit and must fit the legend's domains, but aren't part of the deck's size, curve or hands.
 - **Deck rules**: a card that would break a rule (a 4th copy, a second legend, an off-domain card, another champion's signature card, a 13th rune…) isn't added, and the command line says why.
 - **Decks**: create, rename, clone, delete, import (a decklist file or the clipboard) and export (`.txt`, clipboard, or a PNG image).
-- **Analysis**: the energy × type curve, power costs against runes per domain, legality, the legend/champion/signature line-up, and sample opening hands.
+- **Analysis**: energy × type and power × type curves (cards without a power cost in the 0 column), power costs against runes per domain, legality, the legend/champion/signature line-up, and sample opening hands. The PNG export shows the same curves.
 
 ## Deck rules
 
@@ -33,11 +33,6 @@ Missing pieces (a short main deck, no legend yet) show as warnings; cards that b
 ## Requirements
 
 - Rust 1.89+ (edition 2024)
-- The card data, from the [`riftbound-card-data`](https://github.com/Dystorted888/riftbound-card-data) submodule:
-
-  ```sh
-  git submodule update --init
-  ```
 
 ## Build & Run
 
@@ -46,7 +41,9 @@ cargo build --release
 ./target/release/rift-shell
 ```
 
-On first run, type `:importcards` to load the card data into the local database. With no path it looks in `data/riftbound-card-data/data/cards.json` under the current directory, then for `cards.json` in the app's data directory (below); or give one, e.g. `:importcards ~/Downloads/cards.json` (Tab completes `.json` files). The last file imported is remembered, so later re-imports work from any directory. Re-running it is safe; it upserts by card code. To pick up new cards, update the submodule and import again.
+On first run, type `:importcards` to load the card data into the local database. With no path it looks in `data/cards.json` under the current directory, then for `cards.json` in the app's data directory (below); or give one, e.g. `:importcards ~/Downloads/cards.json` (Tab completes `.json` files). The last file imported is remembered, so later re-imports work from any directory. Re-running it is safe; it upserts by card code.
+
+To pick up new cards and errata, `:updatecards` fetches the latest card data from Riot's card gallery, saves it as `cards.json` in the app's data directory and imports it. From a shell, `rift-shell update-cards [file]` fetches it into `data/cards.json` (or `file`) instead, which is how the repository's snapshot is refreshed.
 
 The database lives in the user data directory: `~/.local/share/rift-shell/` on Linux, `~/Library/Application Support/rift-shell/` on macOS, `%APPDATA%\rift-shell\` on Windows. Card art is downloaded from the URL in the card data as it's first shown, and cached in its `images/` folder.
 
@@ -101,7 +98,9 @@ With the deck window focused, motions move through the deck and add/remove act o
 | `x` / `D` | Delete (asks first) |
 | `e` | Export |
 | `i` | Import |
-| `Ctrl-E` `Ctrl-Y` | Scroll the preview |
+| `l` `h` / `Ctrl-W l` `Ctrl-W h` | Focus the deck preview / the deck list |
+| `j` `k` `gg` `G` `Ctrl-D` `Ctrl-U` | With the preview focused, scroll it (▲▼ in its title show more above or below) |
+| `Ctrl-E` `Ctrl-Y` | Scroll the preview from the list |
 
 ### Analysis
 
@@ -163,19 +162,24 @@ Exports and imports use one `<qty> <code> <name>` line per card, under a `#` hea
 
 Imports also accept `<qty> <name>` lines (resolved to the card's standard printing, with `", "` or `" - "` between name and subtitle), `3x` quantities, and section headers ending in `:`, as other deck builders write them. Codes match case-insensitively. A `Champion` section sets the chosen champion and a `Sideboard` section fills the sideboard; without a champion section, one is chosen from the deck's champion units.
 
-## Card data notes
+## Card data
 
-The card data comes from Riot's public card gallery feed. A few things in it are worked around:
+`data/cards.json` is a snapshot of [Riot's public card gallery](https://playriftbound.com/en-us/card-gallery/), fetched by rift-shell itself (`src/gallery.rs`; `rift-shell update-cards` refreshes it). It holds one record per printing, normalized but otherwise as Riot has it. Fetching is defensive: it retries, and refuses a malformed or repeated page, conflicting records, a total that changes mid-fetch, a result much smaller than before, or a missing set, leaving the old data in place. A card the gallery stops listing is kept: SFD-054 Jax - Unmatched dropped out of the feed in December 2026.
 
+Riot's gallery has errors, which rift-shell works around when the data is loaded, so the snapshot stays faithful to Riot and the fixes survive every refresh:
+
+- **Corrections.** `assets/corrections.json` replaces a card's domains or types where Riot's are wrong, with the reason. RAD-106 The Good Stuff is listed as Body; the printed card is Chaos.
 - **Types.** Some Radiance cards have no `type`, or the wrong one (e.g. RAD-059 Supernova, a spell, is listed as a unit). Types are taken from the image's alt text ("Riftbound Spell: …"), which matches the rules text, falling back to the `type` field. The alt text also carries dual types like "Unit, Gear".
-- **Domains.** 11 Radiance cards have no domains in the feed. They're treated as fitting any deck until the data is fixed.
+- **Domains.** 11 Radiance cards have no domains in the feed. They're treated as fitting any deck until corrected.
 - **Champions.** Legends and signature cards are tied to their champion by the tag that names a champion unit (e.g. Loose Cannon's "Jinx").
+- **Equipment.** A gear's own text and what it gives the unit it's attached to (its "effect", which speaks as that unit, and its might bonus) are separate in the feed. Both are kept; the card panel shows them as "Equipped unit: …" and "Might bonus +3".
 
 ## Layout
 
 | Path | Contents |
 |------|----------|
-| `src/models/` | Cards and the card data snapshot, decks, filters, and the deck rules |
+| `src/gallery.rs` | Fetching the card data from Riot's card gallery |
+| `src/models/` | Cards, the card data snapshot and its corrections, decks, filters, and the deck rules |
 | `src/store/` | SQLite store (`rusqlite`), embedded migrations, card data importer |
 | `src/stats.rs` | Power and runes by domain, sample hands |
 | `src/ui/app.rs` | The root: views, open deck, undo, tabline, statusline, key chords and counts |
@@ -184,8 +188,9 @@ The card data comes from Riot's public card gallery feed. A few things in it are
 | `src/ui/deckview.rs` | The deck window shared by the library and the deck list |
 | `src/ui/syntax.rs` | Card-text highlighting, icon glyphs and span-aware word wrapping |
 | `src/ui/theme.rs`, `widgets.rs` | Highlight groups (Tokyo Night) and window primitives |
-| `assets/` | The PNG export fonts, compiled into the binary |
-| `data/riftbound-card-data/` | The card data submodule |
+| `assets/` | The PNG export fonts and the card data corrections, compiled into the binary |
+| `data/cards.json` | The card data snapshot |
+| `assets/corrections.json` | Corrections to Riot's card data |
 | `src/main.rs` | Terminal setup and the event loop |
 | `tests/app.rs` | Headless end-to-end tests driving the UI with key presses |
 | `tests/catalog.rs` | Checks the card model against the real card data |
@@ -196,4 +201,4 @@ The UI is Elm-style: components handle keys and messages and return a `Cmd`, and
 
 MIT — see [LICENSE](LICENSE). The bundled Go fonts (`assets/fonts/`) are BSD-licensed; see `assets/fonts/LICENSE`.
 
-Card text, names and art belong to Riot Games and aren't covered by this license; see the card data's [NOTICE](data/riftbound-card-data/NOTICE.md). rift-shell is unofficial and isn't endorsed by Riot Games.
+Card text, names and art in `data/cards.json` (and the art it links to) belong to Riot Games and aren't covered by this license. rift-shell is unofficial, isn't endorsed by Riot Games, and uses Riot's card data under its ["Legal Jibber Jabber"](https://www.riotgames.com/en/legal) policy.

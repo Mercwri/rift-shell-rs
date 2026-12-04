@@ -1,4 +1,4 @@
-//! Loads the real snapshot from the `data/riftbound-card-data` submodule.
+//! Loads the real card data snapshot, `data/cards.json`.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -7,7 +7,7 @@ use rift_shell::models::{CARDS_PATH, CardType, Catalog, Domain, Supertype};
 
 fn catalog() -> Catalog {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(CARDS_PATH);
-    Catalog::load(&path).expect("card data missing; run `git submodule update --init`")
+    Catalog::load(&path).expect("card data missing; run `rift-shell update-cards`")
 }
 
 #[test]
@@ -85,4 +85,34 @@ fn legends_are_named_with_their_champion() {
     for c in cat.cards.iter().filter(|c| c.is_legend()) {
         assert!(c.champion.is_some(), "{} has no champion", c.public_code);
     }
+}
+
+#[test]
+fn riots_errors_are_corrected() {
+    let cat = catalog();
+    // Riot's gallery says Body; the printed card is Chaos.
+    let good_stuff = cat.by_code("RAD-106/167").unwrap();
+    assert_eq!(good_stuff.display_name, "The Good Stuff");
+    assert_eq!(good_stuff.domains, vec![Domain::Chaos]);
+    // Every correction finds its card.
+    for fix in rift_shell::models::corrections() {
+        let card = cat.by_code(&fix.code).expect(&fix.code);
+        assert_eq!(card.name, fix.name, "{}", fix.code);
+    }
+}
+
+#[test]
+fn equipment_keeps_its_effect_and_might_bonus() {
+    let cat = catalog();
+    let axe = cat.by_code("UNL-019/219").unwrap();
+    assert_eq!(axe.display_name, "Blighted Battleaxe");
+    assert_eq!(axe.might_bonus, Some(4));
+    assert!(axe.text.starts_with("[Equip]"), "{}", axe.text);
+    assert!(axe.effect.contains("deal 4 to me"), "{}", axe.effect);
+    let with_effect = cat.cards.iter().filter(|c| !c.effect.is_empty()).count();
+    let with_bonus = cat.cards.iter().filter(|c| c.might_bonus.is_some()).count();
+    assert!(
+        with_effect >= 35 && with_bonus >= 43,
+        "{with_effect} {with_bonus}"
+    );
 }

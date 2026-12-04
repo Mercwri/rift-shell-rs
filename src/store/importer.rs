@@ -38,8 +38,9 @@ impl Store {
                     (card_code, id, gallery_id, collector_number, set_code, name, subtitle,
                      display_name, supertype, rarity, champion, energy, power, might, text,
                      rich_text, alternate_art, signature_print, overnumbered, orientation,
-                     image_url, image_width, image_height, image_alt)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                     image_url, image_width, image_height, image_alt, might_bonus, effect,
+                     rich_effect)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                  ON CONFLICT(card_code) DO UPDATE SET
                     id=excluded.id,
                     gallery_id=excluded.gallery_id,
@@ -63,7 +64,10 @@ impl Store {
                     image_url=excluded.image_url,
                     image_width=excluded.image_width,
                     image_height=excluded.image_height,
-                    image_alt=excluded.image_alt",
+                    image_alt=excluded.image_alt,
+                    might_bonus=excluded.might_bonus,
+                    effect=excluded.effect,
+                    rich_effect=excluded.rich_effect",
                 params![
                     code,
                     card.id,
@@ -89,6 +93,9 @@ impl Store {
                     card.image.width,
                     card.image.height,
                     card.image.alt,
+                    card.might_bonus,
+                    card.effect,
+                    card.rich_effect,
                 ],
             )
             .with_context(|| format!("upsert card {code}"))?;

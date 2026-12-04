@@ -227,16 +227,21 @@ pub fn zone_counts(deck: &Deck, cards: &Cards) -> Vec<Span<'static>> {
     spans
 }
 
-/// The main deck's energy curve, chosen champion included, for
-/// [`curve::Data`].
-pub fn curve(deck: &Deck, cards: &Cards) -> curve::Data {
-    curve::Data::compute(&deck.main_entries(), |code| {
+/// The main deck's curve along `axis` (energy or power), chosen champion
+/// included. Cards without the cost count as 0.
+pub fn curve(axis: curve::Axis, deck: &Deck, cards: &Cards) -> curve::Data {
+    curve::Data::compute(axis, &deck.main_entries(), |code| {
         let card = cards.get(code)?;
         if Zone::of(card) != Zone::Main {
             return None;
         }
         let t = card.primary_type()?.clone();
-        Some((t, card.energy.map_or(0, i32::from)))
+        let cost = if axis == curve::POWER {
+            card.power
+        } else {
+            card.energy
+        };
+        Some((t, cost.map_or(0, i32::from)))
     })
 }
 
@@ -264,24 +269,6 @@ impl DeckWindow<'_> {
         if area.height == 0 {
             return;
         }
-        let mut right = Vec::new();
-        if let Some(tag) = &self.tag {
-            right.push(tag.clone());
-            right.push(Span::raw(" "));
-        }
-        right.extend(summary(
-            self.deck.zone_count(Zone::Main, self.cards),
-            self.problems,
-        ));
-        right.push(Span::raw(" "));
-        let mut left = vec![Span::raw(" ")];
-        left.extend(domain_dots(&deck_domains(self.deck, self.cards)));
-        if left.len() > 1 {
-            left.push(Span::raw(" "));
-        }
-        left.push(Span::raw(self.deck.name.clone()));
-        winbar(frame, area, left, right, self.focused);
-
         let body = Rect {
             y: area.y + 1,
             height: area.height - 1,
@@ -289,6 +276,7 @@ impl DeckWindow<'_> {
         };
         let w = body.width as usize;
         if self.deck.slots().is_empty() {
+            self.winbar(frame, area, (false, false));
             render_lines(
                 frame,
                 body,
@@ -339,6 +327,7 @@ impl DeckWindow<'_> {
             None => self.offset.get().min(rows.len().saturating_sub(list_h)),
         };
         self.offset.set(offset);
+        self.winbar(frame, area, (offset > 0, offset + list_h < rows.len()));
 
         let mut lines: Vec<Line<'static>> = rows
             .iter()
@@ -370,9 +359,48 @@ impl DeckWindow<'_> {
         lines.push(Line::from(zone_counts(self.deck, self.cards)));
         if spark {
             lines.push(Line::default());
-            lines.extend(curve(self.deck, self.cards).spark());
+            lines.extend(curve(curve::ENERGY, self.deck, self.cards).spark());
         }
         render_lines(frame, body, lines, theme::NORMAL);
+    }
+
+    /// The title row: domains and name on the left; on the right, whether
+    /// rows are scrolled out of view (`hidden`: above, below), the tag and
+    /// the summary.
+    fn winbar(&self, frame: &mut Frame, area: Rect, hidden: (bool, bool)) {
+        let mut right = Vec::new();
+        let arrows = match hidden {
+            (false, false) => "",
+            (true, true) => "▲▼",
+            (true, false) => "▲",
+            (false, true) => "▼",
+        };
+        if !arrows.is_empty() {
+            // Without a cursor the window scrolls by itself; say how.
+            let how = if self.cursor.is_none() { " j k" } else { "" };
+            let hint = if self.focused || self.cursor.is_some() {
+                how
+            } else {
+                " l"
+            };
+            right.push(Span::styled(format!("{arrows}{hint} "), theme::LABEL));
+        }
+        if let Some(tag) = &self.tag {
+            right.push(tag.clone());
+            right.push(Span::raw(" "));
+        }
+        right.extend(summary(
+            self.deck.zone_count(Zone::Main, self.cards),
+            self.problems,
+        ));
+        right.push(Span::raw(" "));
+        let mut left = vec![Span::raw(" ")];
+        left.extend(domain_dots(&deck_domains(self.deck, self.cards)));
+        if left.len() > 1 {
+            left.push(Span::raw(" "));
+        }
+        left.push(Span::raw(self.deck.name.clone()));
+        winbar(frame, area, left, right, self.focused);
     }
 
     fn entry_line(&self, e: &Slot, w: usize) -> Line<'static> {

@@ -20,8 +20,8 @@ use super::theme::{self, Mode};
 use super::widgets::{fill, render_lines};
 use super::{decks, help, library};
 use crate::models::{
-    Board, CARDS_PATH, Card, CardFilter, Deck, ValidationResult, Zone, domain_identity,
-    settle_champion, validate_deck,
+    Board, CARDS_PATH, Card, CardFilter, Catalog, Deck, Snapshot, ValidationResult, Zone,
+    domain_identity, settle_champion, validate_deck,
 };
 use crate::store::SharedStore;
 
@@ -704,6 +704,19 @@ impl App {
                     }),
                 ])
             }
+            Command::UpdateCards => {
+                let Ok(dir) = crate::store::data_dir() else {
+                    return Cmd::error("Can't find the app's data directory");
+                };
+                let store = self.store.clone();
+                Cmd::batch([
+                    Cmd::echo("Fetching card data from Riot's card gallery…"),
+                    Cmd::task(move || {
+                        let result = update_cards(&store, &dir.join("cards.json"));
+                        Msg::CardsImported(result.map_err(err_string))
+                    }),
+                ])
+            }
             Command::View(v) => self.switch_view(match v {
                 ViewName::Library => View::Library,
                 ViewName::Decks => View::Decks,
@@ -932,6 +945,7 @@ impl App {
                 }
                 c
             }
+            View::Decks if self.decks.preview_focused() => vec!["preview".into()],
             View::Decks => Vec::new(),
             View::Analysis => self.active_deck.iter().map(|d| d.name.clone()).collect(),
         };
@@ -1027,6 +1041,35 @@ fn cards_path(
         "No card data found (tried {}); give a path: :importcards {{file}}",
         tried.join(", ")
     ))
+}
+
+/// `:updatecards`: fetches the card data from Riot, checks it against the
+/// cards already imported, saves it to `path` (for `:importcards` to reload
+/// offline) and imports it. Returns the number of cards imported.
+fn update_cards(store: &SharedStore, path: &Path) -> anyhow::Result<usize> {
+    use crate::gallery;
+    let snapshot = gallery::fetch_snapshot(&mut gallery::Http::default())?;
+    let (count, sets) = {
+        let store = store.lock();
+        let all = CardFilter {
+            all_printings: true,
+            ..Default::default()
+        };
+        let sets: Vec<String> = store.get_all_sets()?.into_iter().map(|s| s.code).collect();
+        (store.count_cards(&all)?, sets)
+    };
+    gallery::check_refresh(&snapshot, count, &sets)?;
+    // Cards the gallery stopped listing stay in the database regardless
+    // (importing never deletes); keep them in the saved file too.
+    let mut snapshot = snapshot;
+    if let Ok(old) = Snapshot::load(path) {
+        gallery::carry_forward(&mut snapshot, &old);
+    }
+    snapshot.save(path)?;
+    let mut store = store.lock();
+    let n = store.import_catalog(&Catalog::from(snapshot))?;
+    let _ = store.set_session_value(CARDS_PATH_KEY, &path.to_string_lossy());
+    Ok(n)
 }
 
 /// The entry of `names` equal to `name` ignoring case; "" for "". `Err` if

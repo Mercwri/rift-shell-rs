@@ -1,6 +1,6 @@
-//! The analysis view for the open deck: the energy curve, power against
-//! runes by domain, and deck legality on the left; the legend, champion and
-//! signature cards, and sample opening hands on the right.
+//! The analysis view for the open deck: the energy and power curves and
+//! deck legality on the left; the legend, champion and signature cards,
+//! power against runes by domain, and sample opening hands on the right.
 
 use std::collections::HashMap;
 
@@ -152,7 +152,7 @@ impl Model {
         }
 
         let left_w = (area.width / 2)
-            .max(curve::GRID_WIDTH as u16 + 2)
+            .max(curve::ENERGY.width() as u16 + 2)
             .min(area.width);
         let left = Rect {
             width: left_w,
@@ -166,7 +166,7 @@ impl Model {
         vsep(frame, area.x + left_w, area.y, area.height);
 
         let deck = self.deck.as_ref().expect("checked above");
-        let curve_title = vec![Span::raw(format!(" Curve · {}", deck.name))];
+        let curve_title = vec![Span::raw(format!(" Energy curve · {}", deck.name))];
         let curve_right = {
             let mut s = summary(
                 deck.zone_count(Zone::Main, &self.cards),
@@ -179,11 +179,11 @@ impl Model {
             frame,
             left,
             vec![
-                (curve_title, curve_right, self.curve_lines()),
+                (curve_title, curve_right, self.curve_lines(curve::ENERGY, 4)),
                 (
-                    vec![Span::raw(" Power and runes")],
+                    vec![Span::raw(" Power curve")],
                     Vec::new(),
-                    self.domain_lines(),
+                    self.curve_lines(curve::POWER, 3),
                 ),
                 (
                     vec![Span::raw(" Legality")],
@@ -209,6 +209,11 @@ impl Model {
                     self.champion_lines(w),
                 ),
                 (
+                    vec![Span::raw(" Power and runes")],
+                    Vec::new(),
+                    self.domain_lines(),
+                ),
+                (
                     vec![Span::raw(" Opening hand")],
                     hint("d", "draw"),
                     self.hand_lines(w),
@@ -217,14 +222,16 @@ impl Model {
         );
     }
 
-    fn curve_lines(&self) -> Vec<Line<'static>> {
+    /// The main deck's curve along `axis`: a type grid, then bars
+    /// `bar_height` rows tall.
+    fn curve_lines(&self, axis: curve::Axis, bar_height: i32) -> Vec<Line<'static>> {
         let Some(deck) = &self.deck else {
             return Vec::new();
         };
-        let d = deckview::curve(deck, &self.cards);
+        let d = deckview::curve(axis, deck, &self.cards);
         let mut lines: Vec<Line<'static>> = d.grid().into_iter().map(indent).collect();
         lines.push(Line::default());
-        lines.extend(d.bars(4).into_iter().map(indent));
+        lines.extend(d.bars(bar_height).into_iter().map(indent));
         lines
     }
 
@@ -358,13 +365,22 @@ pub fn card_line(c: &Card, w: usize) -> Line<'static> {
     ])
 }
 
-/// "E3 P1 M4": energy, power and might, each only when the card has it.
+/// "E3 P1 M4": energy, power and might (or an equipment's "M+2"), each
+/// only when the card has it.
 pub fn stat_text(c: &Card) -> String {
-    [("E", c.energy), ("P", c.power), ("M", c.might)]
-        .into_iter()
-        .filter_map(|(k, v)| v.map(|v| format!("{k}{v}")))
-        .collect::<Vec<_>>()
-        .join(" ")
+    let might = c
+        .might
+        .map(|m| format!("M{m}"))
+        .or(c.might_bonus.map(|b| format!("M+{b}")));
+    [
+        c.energy.map(|e| format!("E{e}")),
+        c.power.map(|p| format!("P{p}")),
+        might,
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" ")
 }
 
 fn indent(line: Line<'static>) -> Line<'static> {

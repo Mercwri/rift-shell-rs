@@ -411,12 +411,22 @@ fn render_below(
     render_scrolled(frame, area, lines, scroll)
 }
 
-/// Rules text, highlighted and wrapped.
+/// Rules text, highlighted and wrapped, then what an equipment gives the
+/// unit it's attached to.
 fn text_lines(card: &Card, w: usize) -> Vec<Line<'static>> {
-    if card.text.is_empty() {
-        return Vec::new();
+    let mut lines = Vec::new();
+    if !card.text.is_empty() {
+        lines.extend(wrap(&highlight(&card.text, theme::VARIABLE), w));
     }
-    wrap(&highlight(&card.text, theme::VARIABLE), w)
+    if !card.effect.is_empty() {
+        if !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        let mut spans = vec![Span::styled("Equipped unit: ", theme::LABEL)];
+        spans.extend(highlight(&card.effect, theme::VARIABLE));
+        lines.extend(wrap(&spans, w));
+    }
+    lines
 }
 
 /// Battlefields are printed sideways.
@@ -426,9 +436,10 @@ fn landscape(card: &Card) -> bool {
 
 fn stat_spans(card: &Card) -> Vec<Span<'static>> {
     let pairs = [
-        ("Energy", card.energy),
-        ("Power", card.power),
-        ("Might", card.might),
+        ("Energy", card.energy.map(|n| n.to_string())),
+        ("Power", card.power.map(|n| n.to_string())),
+        ("Might", card.might.map(|n| n.to_string())),
+        ("Might bonus", card.might_bonus.map(|n| format!("+{n}"))),
     ];
     let mut spans = Vec::new();
     for (label, val) in pairs {
@@ -437,7 +448,7 @@ fn stat_spans(card: &Card) -> Vec<Span<'static>> {
             spans.push(Span::raw("  "));
         }
         spans.push(Span::styled(format!("{label} "), theme::LABEL));
-        spans.push(Span::styled(val.to_string(), theme::NUMBER));
+        spans.push(Span::styled(val, theme::NUMBER));
     }
     spans
 }

@@ -48,6 +48,10 @@ pub struct Model {
     list_offset: Cell<usize>,
     list_height: Cell<usize>,
     preview_offset: Cell<usize>,
+    /// Rows the preview shows, for paging it.
+    preview_height: Cell<usize>,
+    /// The preview has focus: motions scroll it.
+    preview_focus: bool,
 
     /// The deck open in the library, marked in the list.
     active_id: Option<String>,
@@ -70,6 +74,8 @@ impl Model {
             list_offset: Cell::new(0),
             list_height: Cell::new(0),
             preview_offset: Cell::new(0),
+            preview_height: Cell::new(0),
+            preview_focus: false,
             active_id: None,
             menu: None,
             loaded: false,
@@ -327,7 +333,24 @@ impl Model {
             };
         }
 
-        if let Some(cmd) = self.handle_motion(key) {
+        if key.is(&keys::FOCUS_LIST) {
+            self.preview_focus = false;
+            return Cmd::None;
+        }
+        if key.is(&keys::FOCUS_PREVIEW) {
+            self.preview_focus = self.selected().is_some();
+            return Cmd::None;
+        }
+        if key.is(&keys::FOCUS_SWAP) {
+            self.preview_focus = !self.preview_focus && self.selected().is_some();
+            return Cmd::None;
+        }
+        let moved = if self.preview_focus {
+            self.scroll_preview(key)
+        } else {
+            self.handle_motion(key)
+        };
+        if let Some(cmd) = moved {
             return cmd;
         }
         if key.is(&keys::NEW) {
@@ -385,6 +408,41 @@ impl Model {
         }
     }
 
+    /// Whether the preview has focus.
+    pub fn preview_focused(&self) -> bool {
+        self.preview_focus
+    }
+
+    /// Motions with the preview focused scroll it; the deck window clamps
+    /// the offset as it renders.
+    fn scroll_preview(&mut self, key: &Key) -> Option<Cmd> {
+        let off = self.preview_offset.get();
+        let n = key.times();
+        let half = (self.preview_height.get() / 2).max(1);
+        let page = self.preview_height.get().saturating_sub(2).max(1);
+        let next = if key.is(&nav::UP) {
+            off.saturating_sub(n)
+        } else if key.is(&nav::DOWN) {
+            off + n
+        } else if key.is(&nav::TOP) {
+            0
+        } else if key.is(&nav::BOTTOM) {
+            usize::MAX / 2
+        } else if key.is(&nav::HALF_DOWN) {
+            off + half
+        } else if key.is(&nav::HALF_UP) {
+            off.saturating_sub(half)
+        } else if key.is(&nav::PAGE_DOWN) {
+            off + page
+        } else if key.is(&nav::PAGE_UP) {
+            off.saturating_sub(page)
+        } else {
+            return None;
+        };
+        self.preview_offset.set(next);
+        Some(Cmd::None)
+    }
+
     fn handle_motion(&mut self, key: &Key) -> Option<Cmd> {
         let len = self.decks.len();
         if len == 0 {
@@ -440,7 +498,7 @@ impl Model {
                 deck,
                 cards: &self.cards,
                 cursor: None,
-                focused: false,
+                focused: self.preview_focus,
                 diagnostics: &diags,
                 problems: Problems::of(validation),
                 offset: &self.preview_offset,
@@ -448,6 +506,8 @@ impl Model {
                     .then(|| Span::styled("[open]", theme::FUNCTION)),
             }
             .render(frame, right);
+            self.preview_height
+                .set(right.height.saturating_sub(1).into());
         } else {
             winbar(frame, right, Vec::new(), Vec::new(), false);
         }
@@ -473,7 +533,7 @@ impl Model {
                 format!("{} ", self.decks.len()),
                 theme::NUMBER,
             )],
-            true,
+            !self.preview_focus,
         );
         let body = Rect {
             y: area.y + 1,
@@ -566,7 +626,8 @@ impl Model {
             let result = store.list_decks().map(|decks| {
                 let codes: Vec<String> = decks
                     .iter()
-                    .flat_map(|d| d.entries.iter().map(|e| e.card_code.clone()))
+                    // Every card: the chosen champion and sideboard too.
+                    .flat_map(Deck::unique_codes)
                     .collect::<HashSet<_>>()
                     .into_iter()
                     .collect();

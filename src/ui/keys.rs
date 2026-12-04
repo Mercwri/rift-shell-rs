@@ -221,6 +221,9 @@ pub mod decks {
     pub const IMPORT: Binding = Binding(&["i"]);
     pub const SCROLL_DOWN: Binding = Binding(&["ctrl+e"]);
     pub const SCROLL_UP: Binding = Binding(&["ctrl+y"]);
+    pub const FOCUS_LIST: Binding = Binding(&["h", "left", "ctrl+w h"]);
+    pub const FOCUS_PREVIEW: Binding = Binding(&["l", "right", "ctrl+w l"]);
+    pub const FOCUS_SWAP: Binding = Binding(&["ctrl+w w", "ctrl+w ctrl+w"]);
 }
 
 pub mod analysis {

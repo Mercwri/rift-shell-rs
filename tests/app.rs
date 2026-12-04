@@ -288,7 +288,8 @@ fn full_workflow() {
     assert_eq!(d.app.active_view(), View::Analysis);
     d.key("d");
     let s = d.show("analysis with a hand");
-    assert!(s.contains("Curve") && s.contains("Champion") && s.contains("Opening hand"));
+    assert!(s.contains("Energy curve") && s.contains("Power curve"));
+    assert!(s.contains("Champion") && s.contains("Opening hand"));
     assert!(s.contains("Power and runes") && s.contains("Legality"));
     assert!(
         s.contains("No legend"),
@@ -679,8 +680,9 @@ fn imports_a_decklist_from_another_builder() {
     d.key("#");
     let s = d.show("imported Vex deck analysis");
     assert!(s.contains("Vex, Gloomist") && s.contains("Vex - Apathetic"));
-    // Every part of the deck arrived: nothing is missing.
-    assert!(s.contains("40/40") && !s.contains("○"), "{s}");
+    // Every part of the deck arrived, and with The Good Stuff corrected to
+    // Chaos, the deck is legal.
+    assert!(s.contains("40/40") && s.contains("✓ Legal deck"), "{s}");
     let _ = std::fs::remove_file(db);
 }
 
@@ -766,5 +768,46 @@ fn chosen_champion_and_sideboard() {
     assert_eq!(deck.card_count("OGN-030/298"), 1);
     assert_eq!(deck.sideboard_count("OGN-030/298"), 1);
 
+    // The deck list's preview names the chosen champion too.
+    d.key("@");
+    let s = d.show("deck list preview");
+    let lines: Vec<&str> = s.lines().collect();
+    let header = lines
+        .iter()
+        .position(|l| l.contains("▾ Chosen Champion"))
+        .expect("chosen champion group");
+    assert!(lines[header + 1].contains("Jinx - Demolitionist"), "{s}");
+    assert!(!s.contains("isn't in the card data"), "{s}");
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn deck_preview_scrolls_to_the_sideboard() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.resize(150, 40);
+    d.ex("import tests/fixtures/vex.txt").key("@");
+    let s = d.show("preview top");
+    // The sideboard runs off the bottom; the title says so.
+    assert!(!s.contains("Vilemaw"), "{s}");
+    assert!(s.contains("▼ l"), "{s}");
+
+    // l focuses the preview; G scrolls to its end.
+    d.key("l");
+    assert!(d.status().contains("preview"), "{}", d.status());
+    d.key("G");
+    let s = d.show("preview bottom");
+    assert!(
+        s.contains("Vilemaw") && s.contains("Tomb-Raider Barbara"),
+        "{s}"
+    );
+    assert!(s.contains("▲ j k"), "{s}");
+    // gg back to the top, k stops there.
+    d.key("gg").key("k");
+    assert!(d.screen().contains("▼ j k"));
+
+    // h returns to the list, where j moves between decks again.
+    d.key("h");
+    assert!(!d.status().contains("preview"));
     let _ = std::fs::remove_file(db);
 }
