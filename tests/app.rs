@@ -655,3 +655,23 @@ fn deck_window_stays_put_and_card_text_scrolls() {
     assert!(!d.screen().contains("▲▼ C-e") && !d.screen().contains("▲ C-e"));
     let _ = std::fs::remove_file(db);
 }
+
+#[test]
+fn imports_a_decklist_from_another_builder() {
+    // Name-only lines, ", " between name and subtitle, and a sideboard.
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.ex("import tests/fixtures/vex.txt");
+    assert!(
+        d.cmdline()
+            .contains("Imported \"vex\" (10 sideboard cards left out)"),
+        "{}",
+        d.cmdline()
+    );
+    d.ex("e vex").key("#");
+    let s = d.show("imported Vex deck");
+    assert!(s.contains("Vex, Gloomist") && s.contains("Vex - Apathetic"));
+    // Every part of the deck arrived: nothing is missing.
+    assert!(s.contains("40/40") && !s.contains("○"), "{s}");
+    let _ = std::fs::remove_file(db);
+}

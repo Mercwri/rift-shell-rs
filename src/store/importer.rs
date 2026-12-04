@@ -219,6 +219,14 @@ mod tests {
             );
         }
         assert_eq!(store.find_card_by_name("Blazing").unwrap(), None);
+        // Other deck builders join name and subtitle with a comma.
+        for name in ["Kai'Sa - Survivor", "kai'sa, survivor"] {
+            assert_eq!(
+                store.find_card_by_name(name).unwrap().as_deref(),
+                Some("OGN-039/298"),
+                "{name}"
+            );
+        }
 
         let query = |filter: CardFilter| {
             store

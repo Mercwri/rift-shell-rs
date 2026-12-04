@@ -28,7 +28,7 @@ use crate::ui::widgets::{
     Picked, Select, cursor_line, end_of_buffer, line_number, render_lines, scroll, vsep, winbar,
 };
 
-pub use self::import::{json_files, txt_files};
+pub use self::import::{Imported, json_files, txt_files};
 
 /// A picker float open over the list.
 enum Menu {
@@ -292,10 +292,16 @@ impl Model {
             },
             Msg::DeckImported(result) => match result {
                 Err(e) => Cmd::error(format!("Import failed: {e}")),
-                Ok(name) => Cmd::batch([
-                    Cmd::echo(format!("Imported \"{name}\"")),
-                    self.load_decks(false),
-                ]),
+                Ok(imported) => {
+                    let note = match imported.sideboard {
+                        0 => String::new(),
+                        n => format!(" ({n} sideboard cards left out)"),
+                    };
+                    Cmd::batch([
+                        Cmd::echo(format!("Imported \"{}\"{note}", imported.name)),
+                        self.load_decks(false),
+                    ])
+                }
             },
             Msg::DeckDeleted(Err(e)) => Cmd::error(format!("Delete failed: {e}")),
             Msg::DeckDeleted(Ok(_)) => self.load_decks(false),

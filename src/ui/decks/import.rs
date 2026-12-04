@@ -59,6 +59,14 @@ pub enum CardRef {
     Name(String),
 }
 
+/// A parsed decklist.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Parsed {
+    pub lines: Vec<(i32, CardRef)>,
+    /// Cards listed under a sideboard header, which aren't imported.
+    pub sideboard: i32,
+}
+
 /// Parses a decklist: `<qty> <code> [name]` or `<qty> <name>` lines, as
 /// rift-shell exports them or as other deck builders write them.
 ///
@@ -66,18 +74,25 @@ pub enum CardRef {
 /// # Legend
 /// 1 OGN-247/298 Daughter of the Void
 /// Main Deck:
-/// 3x Kai'Sa - Survivor
+/// 3x Kai'Sa, Survivor
 /// ```
 ///
-/// Blank lines, `#` and `//` comments, and section headers ending in `:`
-/// are skipped. A quantity may be written `3` or `3x`.
-pub fn parse_deck_text(text: &str) -> Result<Vec<(i32, CardRef)>> {
-    let mut out = Vec::new();
+/// Blank lines, `//` comments, and section headers (`# Legend`, or a line
+/// ending in `:`) are skipped. A quantity may be written `3` or `3x`. Cards
+/// under a sideboard header are counted but not listed: rift-shell decks
+/// have no sideboard.
+pub fn parse_deck_text(text: &str) -> Result<Parsed> {
+    let mut out = Parsed::default();
+    let mut in_sideboard = false;
     for (n, line) in text.lines().enumerate() {
         let line_num = n + 1;
         let line = line.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with("//") || line.ends_with(':')
-        {
+        if line.is_empty() || line.starts_with("//") {
+            continue;
+        }
+        let header = line.strip_prefix('#').or_else(|| line.strip_suffix(':'));
+        if let Some(header) = header {
+            in_sideboard = header.trim().eq_ignore_ascii_case("sideboard");
             continue;
         }
         let (qty, rest) = line
@@ -92,6 +107,10 @@ pub fn parse_deck_text(text: &str) -> Result<Vec<(i32, CardRef)>> {
         if qty > RUNE_DECK_SIZE {
             bail!("line {line_num}: quantity {qty} is more than a deck can hold");
         }
+        if in_sideboard {
+            out.sideboard += qty;
+            continue;
+        }
         let rest = rest.trim();
         let first = rest.split_whitespace().next().unwrap_or_default();
         let card = if looks_like_code(first) {
@@ -99,9 +118,9 @@ pub fn parse_deck_text(text: &str) -> Result<Vec<(i32, CardRef)>> {
         } else {
             CardRef::Name(rest.to_string())
         };
-        out.push((qty, card));
+        out.lines.push((qty, card));
     }
-    if out.is_empty() {
+    if out.lines.is_empty() {
         bail!("no cards found");
     }
     Ok(out)
@@ -151,17 +170,45 @@ pub fn resolve(store: &Store, lines: Vec<(i32, CardRef)>) -> Result<Vec<DeckEntr
     Ok(entries)
 }
 
-fn import_text(store: SharedStore, name: String, text: Result<String>) -> Msg {
-    let result = (|| -> Result<String> {
-        let lines = parse_deck_text(&text?)?;
+/// A deck imported: its name, and the sideboard cards left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Imported {
+    pub name: String,
+    pub sideboard: i32,
+}
+
+/// Parses, resolves and saves a decklist. Without a `name`, the deck is
+/// named after its legend.
+fn import_text(store: SharedStore, name: Option<String>, text: Result<String>) -> Msg {
+    let result = (|| -> Result<Imported> {
+        let parsed = parse_deck_text(&text?)?;
         let mut store = store.lock();
+        let entries = resolve(&store, parsed.lines)?;
+        let name = match name {
+            Some(name) => name,
+            None => {
+                let codes: Vec<String> = entries.iter().map(|e| e.card_code.clone()).collect();
+                let cards = store.get_cards_by_code_map(&codes)?;
+                entries
+                    .iter()
+                    .filter_map(|e| cards.get(&e.card_code))
+                    .find(|c| c.is_legend())
+                    .map_or_else(
+                        || format!("Deck {:04}", rand::random_range(0..10000)),
+                        |c| c.display_name.clone(),
+                    )
+            }
+        };
         let mut deck = Deck {
             name,
-            entries: resolve(&store, lines)?,
+            entries,
             ..Default::default()
         };
         store.save_deck(&mut deck).context("save")?;
-        Ok(deck.name)
+        Ok(Imported {
+            name: deck.name,
+            sideboard: parsed.sideboard,
+        })
     })();
     Msg::DeckImported(result.map_err(err_string))
 }
@@ -175,15 +222,12 @@ pub fn import_deck_cmd(store: SharedStore, path: String) -> Cmd {
             .unwrap_or_else(|| "Imported".into());
         let text =
             std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()));
-        import_text(store, name, text)
+        import_text(store, Some(name), text)
     })
 }
 
 pub fn import_clipboard_cmd(store: SharedStore) -> Cmd {
-    Cmd::task(move || {
-        let name = format!("Deck {:04}", rand::random_range(0..10000));
-        import_text(store, name, read_clipboard().context("clipboard"))
-    })
+    Cmd::task(move || import_text(store, None, read_clipboard().context("clipboard")))
 }
 
 #[cfg(test)]
@@ -193,14 +237,15 @@ mod tests {
 
     #[test]
     fn parses_decklists() {
-        let lines = parse_deck_text(
+        let parsed = parse_deck_text(
             "# Legend\r\n1 OGN-247/298 Daughter of the Void\r\n\r\nMain Deck:\n\
              3x Kai'Sa - Survivor\n// note\n2 ogn-007a/298\n1 UNL-T04 Buff\n\
              6 RAD-R01 Fury Rune\n2 One-Two Punch\n",
         )
         .unwrap();
+        assert_eq!(parsed.sideboard, 0);
         assert_eq!(
-            lines,
+            parsed.lines,
             vec![
                 (1, CardRef::Code("OGN-247/298".into())),
                 (3, CardRef::Name("Kai'Sa - Survivor".into())),
@@ -218,6 +263,24 @@ mod tests {
         assert!(err("x OGN-001/298\n").contains("invalid quantity"));
         assert!(err("3\n").contains("expected"));
         assert!(err("\n# nothing\n").contains("no cards"));
+        assert!(err("Sideboard:\n2 Gust\n").contains("no cards"));
+    }
+
+    #[test]
+    fn skips_the_sideboard() {
+        let parsed = parse_deck_text(
+            "Legend:\n1 Vex, Gloomist\n\nSideboard:\n2 Decree of Focus\n1 Gust\n\
+             \nRunes:\n6 Calm Rune\n# Sideboard\n1 Hush\n",
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.lines,
+            vec![
+                (1, CardRef::Name("Vex, Gloomist".into())),
+                (6, CardRef::Name("Calm Rune".into())),
+            ]
+        );
+        assert_eq!(parsed.sideboard, 4);
     }
 
     #[test]

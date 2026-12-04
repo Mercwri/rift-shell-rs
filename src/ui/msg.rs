@@ -61,7 +61,7 @@ pub enum Msg {
     },
     DeckCloned(MsgResult<Deck>),
     Exported(MsgResult<ExportOutcome>),
-    DeckImported(MsgResult<String>),
+    DeckImported(MsgResult<crate::ui::decks::Imported>),
 
     // ── Analysis ────────────────────────────────────────────────────────
     AnalysisCardsLoaded(MsgResult<HashMap<String, Card>>),
