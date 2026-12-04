@@ -1,0 +1,90 @@
+use super::{CardType, Domain, Rarity};
+
+/// Criteria for querying cards from the store. Empty/`None` values mean "no
+/// filter" for that field — all filters are optional and combine with AND.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CardFilter {
+    /// Text search against card name (case-insensitive substring).
+    pub name: String,
+
+    // Enum filters — empty means "any".
+    pub types: Vec<CardType>,
+    pub rarities: Vec<Rarity>,
+    /// Cards with any of these domains.
+    pub domains: Vec<Domain>,
+
+    /// Cards playable under this domain identity: every domain the card has
+    /// is one of these or Colorless. Empty means "any".
+    pub identity: Vec<Domain>,
+
+    /// A tag (region, trait or champion name) — empty means "any".
+    pub tag: String,
+
+    /// Set filter — empty means "any" (all sets included).
+    pub set_codes: Vec<String>,
+
+    // Stat range filters — None means "no bound".
+    pub min_energy: Option<i32>,
+    pub max_energy: Option<i32>,
+    pub min_power: Option<i32>,
+    pub max_power: Option<i32>,
+    pub min_might: Option<i32>,
+    pub max_might: Option<i32>,
+
+    /// Cards that belong to this champion: its legends, champion units and
+    /// signature cards. Empty means "any".
+    pub champion: String,
+
+    /// Exclude tokens from results.
+    pub exclude_tokens: bool,
+
+    /// Include alternate-art, signature and overnumbered printings. Off, only
+    /// standard printings are listed.
+    pub all_printings: bool,
+
+    /// Overrides the auto-generated status-bar summary for this filter.
+    pub description: String,
+}
+
+impl CardFilter {
+    pub fn has_any(&self) -> bool {
+        !self.name.is_empty()
+            || !self.types.is_empty()
+            || !self.domains.is_empty()
+            || !self.identity.is_empty()
+            || !self.rarities.is_empty()
+            || !self.champion.is_empty()
+            || !self.set_codes.is_empty()
+            || !self.tag.is_empty()
+            || self.all_printings
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SortField {
+    Name,
+    Energy,
+    Power,
+    Might,
+    #[default]
+    Code,
+    Rarity,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SortOrder {
+    #[default]
+    Asc,
+    Desc,
+}
+
+/// A filter plus sort and pagination options.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CardQuery {
+    pub filter: CardFilter,
+    pub sort_by: SortField,
+    pub order: SortOrder,
+    /// 0 = no limit
+    pub limit: i64,
+    pub offset: i64,
+}

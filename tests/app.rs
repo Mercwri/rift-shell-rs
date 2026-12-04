@@ -1,0 +1,656 @@
+//! Drives the whole TUI headlessly: real key presses in, rendered screens
+//! out. Background tasks run inline so every step settles deterministically.
+//!
+//! Run with `--nocapture` to see the rendered screens.
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::style::Color;
+use rift_shell::models::{CARDS_PATH, Catalog};
+use rift_shell::store::{SharedStore, Store};
+use rift_shell::ui::{App, Cmd, Key, Msg, View};
+
+const W: u16 = 150;
+const H: u16 = 48;
+
+struct Driver {
+    app: App,
+    queue: VecDeque<Msg>,
+    quit: bool,
+    w: u16,
+    h: u16,
+}
+
+impl Driver {
+    fn new(db: &PathBuf) -> Self {
+        Self::with_images(db, None)
+    }
+
+    fn with_images(db: &PathBuf, image_dir: Option<PathBuf>) -> Self {
+        let store = SharedStore::new(Store::open(db).unwrap());
+        let mut app = App::new(store, image_dir);
+        app.resize(W, H);
+        let mut d = Driver {
+            app,
+            queue: VecDeque::new(),
+            quit: false,
+            w: W,
+            h: H,
+        };
+        let init = d.app.init();
+        d.run(init);
+        d.settle();
+        d
+    }
+
+    fn run(&mut self, cmd: Cmd) {
+        match cmd {
+            Cmd::None => {}
+            Cmd::Msg(m) => self.queue.push_back(m),
+            Cmd::Task(task) => {
+                if let Some(m) = task() {
+                    self.queue.push_back(m);
+                }
+            }
+            Cmd::Batch(cmds) => cmds.into_iter().for_each(|c| self.run(c)),
+            Cmd::Quit => self.quit = true,
+        }
+    }
+
+    fn settle(&mut self) {
+        while let Some(m) = self.queue.pop_front() {
+            let cmd = self.app.update(m);
+            self.run(cmd);
+        }
+    }
+
+    fn key(&mut self, name: &str) -> &mut Self {
+        let cmd = self.app.handle_key(&Key::named(name));
+        self.run(cmd);
+        self.settle();
+        self
+    }
+
+    /// Types text one key at a time (spaces included).
+    fn typed(&mut self, text: &str) -> &mut Self {
+        for c in text.chars() {
+            self.key(&c.to_string());
+        }
+        self
+    }
+
+    /// Runs an ex command.
+    fn ex(&mut self, cmd: &str) -> &mut Self {
+        self.key(":").typed(cmd).key("enter")
+    }
+
+    /// Resizes the app and the screen it's drawn on.
+    fn resize(&mut self, w: u16, h: u16) {
+        self.app.resize(w, h);
+        (self.w, self.h) = (w, h);
+    }
+
+    fn buffer(&mut self) -> ratatui::buffer::Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(self.w, self.h)).unwrap();
+        terminal.draw(|f| self.app.render(f)).unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn screen(&mut self) -> String {
+        let buf = self.buffer();
+        (0..self.h)
+            .map(|y| {
+                let mut line = String::new();
+                let mut x = 0;
+                while x < self.w {
+                    let s = buf[(x, y)].symbol();
+                    line.push_str(s);
+                    // Skip the cell a wide glyph covers.
+                    x += unicode_width::UnicodeWidthStr::width(s).max(1) as u16;
+                }
+                line.trim_end().to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// The statusline row.
+    fn status(&mut self) -> String {
+        self.screen()
+            .lines()
+            .nth(self.h as usize - 2)
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// The command line row.
+    fn cmdline(&mut self) -> String {
+        self.screen()
+            .lines()
+            .nth(self.h as usize - 1)
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    fn show(&mut self, title: &str) -> String {
+        let s = self.screen();
+        println!("──── {title} ────\n{s}\n");
+        s
+    }
+
+    fn total(&self) -> i32 {
+        self.app.active_deck().map_or(0, |d| d.total_cards())
+    }
+}
+
+fn temp_db() -> PathBuf {
+    std::env::temp_dir().join(format!("rift-shell-test-{}.db", uuid::Uuid::new_v4()))
+}
+
+/// A database with every card imported.
+fn imported_db() -> PathBuf {
+    let db = temp_db();
+    Store::open(&db)
+        .unwrap()
+        .import_cards_from_json(CARDS_PATH)
+        .unwrap();
+    db
+}
+
+/// The file name `code`'s art is cached under: the last segment of its
+/// image URL.
+fn art_file(code: &str) -> String {
+    let catalog = Catalog::load(CARDS_PATH).unwrap();
+    let card = catalog.by_code(code).unwrap();
+    let path = card.image.url.split('?').next().unwrap();
+    path.rsplit('/').next().unwrap().to_string()
+}
+
+/// An image directory holding a solid red card image for `code`.
+fn red_art_dir(code: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("rift-shell-img-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    image::RgbaImage::from_pixel(63, 88, image::Rgba([200, 30, 40, 255]))
+        .save_with_format(dir.join(art_file(code)), image::ImageFormat::Png)
+        .unwrap();
+    dir
+}
+
+#[test]
+fn full_workflow() {
+    let db = temp_db();
+    let mut d = Driver::new(&db);
+
+    let s = d.show("fresh start");
+    assert!(s.contains("RIFT SHELL") && s.contains("NORMAL"));
+    assert!(s.contains("No cards yet. Load them with :importcards"));
+
+    d.ex("importcards");
+    let s = d.show("library after import");
+    assert!(
+        d.cmdline().contains("1408 cards imported"),
+        "{}",
+        d.cmdline()
+    );
+    // Standard printings only, until asked.
+    assert!(
+        d.status().contains("1:1128"),
+        "statusline shows the position: {}",
+        d.status()
+    );
+    assert!(s.contains("OGN-001/298") && s.contains("Blazing Scorcher"));
+    d.key("P");
+    assert!(d.status().contains("1:1408"), "{}", d.status());
+    d.key("P");
+
+    // Decks view → new deck via the prompt → back in the library.
+    d.key("@");
+    assert_eq!(d.app.active_view(), View::Decks);
+    assert!(d.screen().contains("No decks yet"));
+    d.key("n");
+    assert!(d.cmdline().starts_with("New deck:"));
+    assert!(d.status().contains("INSERT"));
+    d.typed("Fury Aggro").key("enter");
+    assert_eq!(d.app.active_view(), View::Library);
+    let s = d.show("library with an empty deck");
+    assert!(s.contains("Fury Aggro") && s.contains("Empty deck"));
+
+    // Add: enter twice, then a count on the next card.
+    d.key("enter").key("enter").key("j").key("3").key("a");
+    assert_eq!(d.total(), 5);
+    let s = d.show("library with deck window");
+    assert!(s.contains("5/40") && s.contains("Units"));
+    assert!(s.contains("2× Blazing Scorcher"));
+    assert!(s.contains("Legend 0/1") && s.contains("Runes 0/12"));
+
+    // The 3-copy cap shows as an error in the command line.
+    d.key("a");
+    assert_eq!(d.total(), 5);
+    assert!(
+        d.cmdline()
+            .contains("Brazen Buccaneer: 4 copies; the max is 3"),
+        "{}",
+        d.cmdline()
+    );
+
+    // Undo and redo step through deck states.
+    d.key("u");
+    assert_eq!(d.total(), 4);
+    d.key("ctrl+r");
+    assert_eq!(d.total(), 5);
+
+    // Live search narrows as it's typed; Esc in normal mode clears it.
+    d.key("/").typed("Kai'Sa");
+    assert!(d.status().contains("COMMAND"));
+    assert!(d.cmdline().starts_with("/Kai'Sa"));
+    d.key("enter");
+    assert!(d.status().contains("/Kai'Sa"));
+    d.show("search 'Kai'Sa'");
+    assert!(d.status().contains("1:6"), "{}", d.status());
+    d.key("esc");
+    assert!(!d.status().contains("/Kai"));
+
+    // gd lists a card's champion cards; Ctrl-O comes back.
+    d.ex("search Loose Cannon").key("gd");
+    let s = d.show("Jinx cards");
+    assert!(d.status().contains("Jinx cards"), "{}", d.status());
+    assert!(d.status().contains("1:4"), "{}", d.status());
+    assert!(s.contains("Jinx - Demolitionist") && s.contains("Super Mega Death Rocket!"));
+    d.key("ctrl+o");
+    assert!(d.status().contains("/Loose Cannon"));
+
+    // The deck window takes focus; x removes the entry under its cursor.
+    d.ex("noh").key("l");
+    assert!(d.status().contains("deck"));
+    let before = d.total();
+    d.key("x");
+    assert_eq!(d.total(), before - 1);
+    d.key("h");
+
+    // Filter picker: type column → Spell.
+    d.key("f");
+    assert!(d.status().contains("PICKER"));
+    let s = d.show("filter picker");
+    assert!(s.contains("Filters") && s.contains("Domain") && s.contains("Battlefield"));
+    d.key("l").key("j").key("j").key("j").key(" ").key("enter");
+    assert!(d.status().contains("Spell"), "{}", d.status());
+    d.ex("type unit").ex("domain calm").ex("energy 2-3");
+    let s = d.status();
+    assert!(s.contains("Calm") && s.contains("Unit"), "{s}");
+    d.key("C");
+
+    // Analysis.
+    d.key("#");
+    assert_eq!(d.app.active_view(), View::Analysis);
+    d.key("d");
+    let s = d.show("analysis with a hand");
+    assert!(s.contains("Curve") && s.contains("Champion") && s.contains("Opening hand"));
+    assert!(s.contains("Power and runes") && s.contains("Legality"));
+    assert!(
+        s.contains("No legend"),
+        "the legality list names what's missing"
+    );
+    assert!(!s.contains("Draw 4 cards with d"), "the hand was drawn");
+
+    // Rename from the deck list; the open deck follows.
+    d.key("@").key("r");
+    assert!(d.cmdline().starts_with("Rename: Fury Aggro"));
+    d.key("ctrl+u").typed("Fury Rush").key("enter");
+    assert!(d.cmdline().contains("Renamed to \"Fury Rush\""));
+    assert_eq!(d.app.active_deck().unwrap().name, "Fury Rush");
+
+    // Clone with the suggested name.
+    d.key("c").key("enter");
+    let s = d.show("deck list after clone");
+    assert!(s.contains("Fury Rush (copy)"));
+
+    // :q saves the session; a new app reopens the deck.
+    d.ex("q");
+    assert!(d.quit);
+    let mut d2 = Driver::new(&db);
+    assert_eq!(
+        d2.app
+            .active_deck()
+            .expect("session restores the deck")
+            .name,
+        "Fury Rush"
+    );
+    let s = d2.show("restored session");
+    assert!(s.contains("Fury Rush"));
+
+    // Delete the clone, confirming with y.
+    d2.key("@");
+    let s = d2.screen();
+    let first_is_clone = s
+        .lines()
+        .find(|l| l.contains("Fury Rush"))
+        .unwrap()
+        .contains("(copy)");
+    if !first_is_clone {
+        d2.key("j");
+    }
+    d2.key("x");
+    assert!(d2.cmdline().contains("Delete \"Fury Rush (copy)\"? [y/N]"));
+    d2.key("y");
+    let s = d2.show("after delete");
+    assert!(!s.contains("(copy)"));
+    assert!(d2.app.active_deck().is_some(), "the open deck survives");
+
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn deck_rules_guide_building() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.ex("new Jinx");
+
+    // A legend sets the deck's domains; :playable filters to them.
+    d.ex("champion jinx").ex("type legend");
+    assert!(d.status().contains("1:1"), "{}", d.status());
+    d.key("a");
+    let s = d.show("deck with a legend");
+    assert!(s.contains("Legend 1/1") && s.contains("Loose Cannon"));
+    d.ex("nofilter").ex("playable");
+    assert!(d.status().contains("in Fury/Chaos"), "{}", d.status());
+
+    // A second legend and an off-domain card are refused.
+    d.ex("nofilter")
+        .ex("type legend")
+        .key("gg")
+        .key("j")
+        .key("a");
+    assert!(
+        d.cmdline().contains("Not added: 2 legends"),
+        "{}",
+        d.cmdline()
+    );
+    d.ex("nofilter").ex("domain calm").key("gg").key("a");
+    assert!(
+        d.cmdline().contains("is outside Fury/Chaos"),
+        "{}",
+        d.cmdline()
+    );
+    assert_eq!(d.total(), 1);
+
+    // Another champion's signature card is refused too.
+    d.ex("nofilter")
+        .ex("champion kai'sa")
+        .ex("search Icathian")
+        .key("a");
+    assert!(
+        d.cmdline().contains("Kai'Sa's signature card"),
+        "{}",
+        d.cmdline()
+    );
+
+    // The chosen champion and a signature card show in the analysis.
+    d.ex("nofilter")
+        .ex("search Jinx - Demolitionist")
+        .key("a")
+        .ex("search Super Mega")
+        .key("a");
+    d.key("#");
+    let s = d.show("analysis of a Jinx deck");
+    assert!(s.contains("Jinx - Demolitionist") && s.contains("Signatures 1/3"));
+    assert!(s.contains("Fury") && s.contains("Chaos"));
+    assert!(!s.contains("No chosen champion"));
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn command_line_completes_and_reports_errors() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.ex("new Calm Control").ex("new Fury Aggro");
+    assert_eq!(d.app.active_deck().unwrap().name, "Fury Aggro");
+
+    // Tab completes a deck name; :e opens it.
+    d.key(":").typed("e Ca").key("tab");
+    assert!(d.cmdline().starts_with(":e Calm Control"));
+    d.key("enter");
+    assert_eq!(d.app.active_deck().unwrap().name, "Calm Control");
+
+    // Several candidates open the menu and cycle.
+    d.key(":").typed("e").key("tab");
+    let s = d.show("completion menu");
+    assert!(s.contains("edit") && s.contains("Export the open deck"));
+    assert!(d.cmdline().starts_with(":edit"));
+    d.key("tab");
+    assert!(d.cmdline().starts_with(":export"), "{}", d.cmdline());
+    d.key("esc");
+
+    // Champion names complete, spaces and all.
+    d.key(":").typed("champion Miss").key("tab");
+    assert!(
+        d.cmdline().starts_with(":champion Miss Fortune"),
+        "{}",
+        d.cmdline()
+    );
+    d.key("esc");
+
+    // Unknown commands and bad arguments are errors.
+    d.ex("frobnicate");
+    assert!(d.cmdline().contains("Not a command: frobnicate"));
+    d.ex("e Nope");
+    assert!(d.cmdline().contains("No deck named \"Nope\""));
+    d.ex("sets ZZ99");
+    assert!(d.cmdline().contains("Unknown set: ZZ99"));
+    d.ex("tag Nowhere");
+    assert!(d.cmdline().contains("Unknown tag: Nowhere"));
+    d.ex("playable");
+    assert!(d.cmdline().contains("no legend yet"), "{}", d.cmdline());
+
+    // History recalls by prefix.
+    d.key(":").typed("e").key("up");
+    assert!(d.cmdline().starts_with(":e Nope"));
+    d.key("esc");
+
+    // :tag filters by a known tag, case-insensitively.
+    d.ex("tag ionia");
+    assert!(d.status().contains("#Ionia"), "{}", d.status());
+
+    // :draw from another view switches and draws once the cards load.
+    d.key("gg").key("a").ex("draw");
+    assert_eq!(d.app.active_view(), View::Analysis);
+    assert!(!d.screen().contains("Draw 4 cards with d"));
+
+    // :w reports the write.
+    d.ex("w");
+    assert!(d.cmdline().contains("\"Calm Control\" 1 cards written"));
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn text_inputs_capture_hotkeys() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    // 'Z', 'Z' and '?' are typed into the search instead of acting.
+    d.key("/").typed("ZZ?").key("esc");
+    assert!(!d.quit);
+    d.key("/").typed("zzzz no such card").key("enter");
+    let s = d.show("no matches");
+    assert!(s.contains("No cards match"));
+    // Esc on the search restores what was there.
+    d.key("/").typed("x").key("esc");
+    assert!(d.status().contains("/zzzz no such card"));
+    d.key("Z").key("Z");
+    assert!(d.quit);
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn adding_without_a_deck_explains_how() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.key("a");
+    assert!(d.cmdline().contains("No deck open"));
+    // Any key clears the message, like Vim.
+    d.key("j");
+    assert!(d.cmdline().is_empty());
+    // Help lists the bindings and closes on any key.
+    d.key("?");
+    let s = d.show("help");
+    assert!(s.contains("Keys") && s.contains("gd") && s.contains("Everywhere"));
+    d.key("x");
+    assert!(!d.screen().contains("any key closes"));
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn renders_card_art_as_half_blocks() {
+    let db = imported_db();
+    let dir = red_art_dir("OGN-001/298");
+
+    let mut d = Driver::with_images(&db, Some(dir.clone()));
+    let count = |d: &mut Driver| {
+        d.buffer()
+            .content()
+            .iter()
+            .filter(|c| {
+                c.symbol() == "▀"
+                    && c.fg == Color::Rgb(200, 30, 40)
+                    && c.bg == Color::Rgb(200, 30, 40)
+            })
+            .count()
+    };
+    let small = count(&mut d);
+    assert!(small > 100, "expected half-block art, found {small} cells");
+    // K shows it larger.
+    d.key("K");
+    let large = count(&mut d);
+    assert!(large > small * 2, "hover art {large} vs {small}");
+
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn renders_at_any_size() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.ex("new Sized")
+        .key("enter")
+        .key("j")
+        .key("enter")
+        .key("l");
+    let mut setups: Vec<(&str, Vec<&str>)> = vec![
+        ("library", vec![]),
+        ("picker", vec!["h", "f"]),
+        ("hover", vec!["esc", "K"]),
+        ("help", vec!["x", "?"]),
+        ("cmdline", vec!["x", ":", "e", "tab"]),
+        ("decks", vec!["esc", "@"]),
+        ("export menu", vec!["e"]),
+        ("analysis", vec!["esc", "#", "d"]),
+    ];
+    for (name, keys) in setups.drain(..) {
+        for k in keys {
+            d.key(k);
+        }
+        for (w, h) in [
+            (1, 1),
+            (10, 3),
+            (20, 5),
+            (40, 12),
+            (60, 20),
+            (80, 24),
+            (220, 60),
+        ] {
+            d.app.resize(w, h);
+            let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+            terminal
+                .draw(|f| d.app.render(f))
+                .unwrap_or_else(|e| panic!("{name} at {w}x{h}: {e}"));
+        }
+    }
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn closing_a_deck_shows_the_large_card_view() {
+    let db = imported_db();
+    let dir = red_art_dir("OGN-001/298");
+    let mut d = Driver::with_images(&db, Some(dir.clone()));
+    let art = |d: &mut Driver| {
+        d.buffer()
+            .content()
+            .iter()
+            .filter(|c| c.symbol() == "▀" && c.fg == Color::Rgb(200, 30, 40))
+            .count()
+    };
+    let large = art(&mut d);
+
+    d.ex("new Closing");
+    assert!(d.app.active_deck().is_some());
+    d.key("gg");
+    let small = art(&mut d);
+    assert!(large > small, "no-deck art {large} vs deck art {small}");
+
+    // :close unselects the deck and the card grows again.
+    d.ex("close");
+    assert!(d.app.active_deck().is_none());
+    assert!(d.cmdline().contains("Closed \"Closing\""));
+    assert_eq!(art(&mut d), large);
+
+    // ⏎ in the deck list opens a deck; ⏎ on the open deck closes it.
+    d.key("@").key("enter");
+    assert!(d.app.active_deck().is_some());
+    d.key("@").key("enter");
+    assert!(d.app.active_deck().is_none());
+    d.show("after closing");
+
+    // The large view renders at any size.
+    d.key("!");
+    d.show("large card view");
+    for (w, h) in [(1, 1), (20, 5), (40, 12), (60, 20), (89, 30), (220, 60)] {
+        d.app.resize(w, h);
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal
+            .draw(|f| d.app.render(f))
+            .unwrap_or_else(|e| panic!("large view at {w}x{h}: {e}"));
+    }
+
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn deck_window_stays_put_and_card_text_scrolls() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.resize(120, 40);
+    d.ex("new Steady");
+    d.key("!");
+    let deck_row = |d: &mut Driver| {
+        d.screen()
+            .lines()
+            .position(|l| l.contains("│ Steady"))
+            .expect("deck window title")
+    };
+    let row = deck_row(&mut d);
+    // Cards with short and long text alike leave the deck window where it is.
+    for _ in 0..40 {
+        d.key("j");
+        assert_eq!(deck_row(&mut d), row, "{}", d.screen());
+    }
+
+    // A card whose text overflows scrolls.
+    d.ex("search Kharox");
+    assert!(d.screen().contains("▼ C-e C-y"), "{}", d.screen());
+    d.key("ctrl+e");
+    assert!(d.screen().contains("▲"), "{}", d.screen());
+    d.key("ctrl+y");
+    assert!(d.screen().contains("▼ C-e C-y"));
+    // Moving on resets the scroll (the app draws after every key).
+    d.ex("search Death Mark");
+    d.screen();
+    d.key("ctrl+e");
+    d.screen();
+    d.ex("search Kharox");
+    assert!(!d.screen().contains("▲▼ C-e") && !d.screen().contains("▲ C-e"));
+    let _ = std::fs::remove_file(db);
+}

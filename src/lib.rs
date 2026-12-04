@@ -1,0 +1,6 @@
+//! rift-shell — a terminal deck builder for the Riftbound TCG.
+
+pub mod models;
+pub mod stats;
+pub mod store;
+pub mod ui;

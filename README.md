@@ -1,0 +1,191 @@
+# rift-shell
+
+A terminal deck builder for the Riftbound TCG, built with [ratatui](https://ratatui.rs).
+It's a port of [`innovade-rs`](../innovade-rs) (a Gundam Card Game deck builder), with the game rules, card data and analysis reworked for Riftbound.
+
+The interface follows Neovim conventions: a tabline, split windows with winbars, a global statusline, a `:` command line with Tab completion, Vim motions and counts, and treesitter-style highlighting of card text.
+
+## Features
+
+- **Library**: browse every card with relative line numbers, filter by domain, type, rarity, set, tag and energy/power/might, and search by name as you type. `gd` lists the selected card's champion cards (its legends, champion units and signature cards), and `Ctrl-O` jumps back. Alternate-art, signature and overnumbered printings are hidden until `P`.
+- **Card detail**: art beside the card's stats, with rules text highlighted: `[Keywords]`, `[Action]`/`[Reaction]`, numbers, reminder text, and the game's icons drawn as glyphs (`⑥` energy, `▲■●◆★✚` domain runes, `✦` any rune, `⚔` might, `↷` exhaust). `K` shows the art full size.
+- **Deck window**: the open deck grouped into legend, champions, units, spells, gear, battlefields and runes, with legend/rune/battlefield counts and an energy chart. Rule breaks show as signs beside the cards involved, and `u`/`Ctrl-R` undo and redo edits.
+- **Deck rules**: a card that would break a rule (a 4th copy, a second legend, an off-domain card, another champion's signature card, a 13th rune…) isn't added, and the command line says why.
+- **Decks**: create, rename, clone, delete, import (a decklist file or the clipboard) and export (`.txt`, clipboard, or a PNG image).
+- **Analysis**: the energy × type curve, power costs against runes per domain, legality, the legend/champion/signature line-up, and sample opening hands.
+
+## Deck rules
+
+rift-shell checks the constructed deck rules:
+
+- 1 champion legend. Its two domains are the deck's domains; every other card must be within them (Colorless cards always are).
+- A main deck of at least 40 cards, including a chosen champion: a champion unit of the legend's champion.
+- At most 3 copies of a card name, across all its printings. Runes are exempt.
+- At most 3 signature cards in total, all of the legend's champion.
+- A rune deck of exactly 12 runes, and exactly 3 battlefields with different names.
+- No tokens.
+
+Missing pieces (a short main deck, no legend yet) show as warnings; cards that break a rule show as errors. There is no ban list.
+
+## Requirements
+
+- Rust 1.89+ (edition 2024)
+- The card data, from the [`riftbound-card-data`](https://github.com/Dystorted888/riftbound-card-data) submodule:
+
+  ```sh
+  git submodule update --init
+  ```
+
+## Build & Run
+
+```sh
+cargo build --release
+./target/release/rift-shell
+```
+
+On first run, type `:importcards` to load the card data into the local database. With no path it looks in `data/riftbound-card-data/data/cards.json` under the current directory, then for `cards.json` in the app's data directory (below); or give one, e.g. `:importcards ~/Downloads/cards.json` (Tab completes `.json` files). The last file imported is remembered, so later re-imports work from any directory. Re-running it is safe; it upserts by card code. To pick up new cards, update the submodule and import again.
+
+The database lives in the user data directory: `~/.local/share/rift-shell/` on Linux, `~/Library/Application Support/rift-shell/` on macOS, `%APPDATA%\rift-shell\` on Windows. Card art is downloaded from the URL in the card data as it's first shown, and cached in its `images/` folder.
+
+## Keys
+
+`?` shows these in the app. A count before a motion repeats it (`5j`, `12G`), and before `a`/`x` adds or removes that many copies.
+
+### Everywhere
+
+| Key | Action |
+|-----|--------|
+| `:` | Command line (Tab completes commands and their arguments) |
+| `?` / `F1` | Key help |
+| `Tab` / `Shift-Tab`, `gt` / `gT` | Next / previous view |
+| `!` `@` `#` | Library / Decks / Analysis |
+| `u` / `Ctrl-R` | Undo / redo a deck change |
+| `ZZ` / `Ctrl-C` | Quit (decks are saved as you edit) |
+
+### Library
+
+| Key | Action |
+|-----|--------|
+| `j` `k` | Down / up |
+| `gg` `G` | First / last line (with a count, that line) |
+| `Ctrl-D` `Ctrl-U` / `Ctrl-F` `Ctrl-B` | Half page / page down and up |
+| `/` | Search by name, filtering as you type (`Esc` restores the previous search) |
+| `Esc` | Clear the search |
+| `f` | Filter picker: domain, type, rarity and set columns (`h`/`l` columns, space toggles, `C` clears, Enter applies) |
+| `C` | Clear all filters |
+| `F` | Turn filters off and on |
+| `P` | Show or hide alternate printings |
+| `gd` | The selected card's champion cards |
+| `Ctrl-O` | Back to where `gd` came from |
+| `K` | The card's art, full size |
+| `Ctrl-e` / `Ctrl-y` | Scroll the card text when it doesn't fit |
+| `a` `+` `Enter` `Ctrl-A` | Add a copy to the open deck |
+| `x` `-` `Del` `Backspace` `Ctrl-X` | Remove a copy |
+| `h` `l` / `Ctrl-W h` `Ctrl-W l` / `Ctrl-W w` | Focus the card list / deck window, or swap |
+
+With the deck window focused, motions move through the deck and add/remove act on the entry under the cursor.
+
+### Decks
+
+| Key | Action |
+|-----|--------|
+| `j` `k` `gg` `G` | Move |
+| `Enter` / `o` | Open the deck in the library (again: close it) |
+| `n` | New deck |
+| `r` | Rename |
+| `c` | Clone |
+| `x` / `D` | Delete (asks first) |
+| `e` | Export |
+| `i` | Import |
+| `Ctrl-E` `Ctrl-Y` | Scroll the preview |
+
+### Analysis
+
+| Key | Action |
+|-----|--------|
+| `d` | Draw a sample 4-card opening hand (from the main deck, less the chosen champion) |
+
+## Commands
+
+Commands can be abbreviated as in Vim (`:e`, `:w`, `:q`), and Up/Down recall earlier ones that start with what's typed.
+
+| Command | Action |
+|---------|--------|
+| `:e[dit] {deck}` | Open a deck (completes deck names) |
+| `:new [name]` | Create a deck and open it |
+| `:clo[se]` | Close the open deck |
+| `:w[rite]` / `:q[uit]` / `:wq` / `:x` | Save the open deck / quit |
+| `:ren[ame] {name}` / `:cl[one] [name]` | Rename / copy the open deck |
+| `:im[port] [file]` | Import a decklist; with no argument, pick a `.txt` file here or the clipboard |
+| `:exp[ort] [txt\|clip\|png]` | Export the open deck; with no argument, pick a format |
+| `:importc[ards] [path]` | Load card data |
+| `:lib[rary]` / `:deck[s]` / `:ana[lysis]` | Switch view |
+| `:se[arch] {text}` / `:noh[lsearch]` | Search by name / clear the search |
+| `:fi[lter]` / `:nof[ilter]` | Open the filter picker / clear every filter |
+| `:dom[ain] {domain}…` | Cards with any of these domains, e.g. `:domain fury mind` |
+| `:pl[ayable]` | Cards the open deck's legend allows |
+| `:ty[pe] {legend\|unit\|spell\|gear\|battlefield\|rune\|any}` | Filter by card type |
+| `:rar[ity] {c\|u\|r\|e\|s\|any}…` | Filter by rarity, e.g. `:rarity e s` |
+| `:sets {code}…` | Filter by set code, e.g. `:sets OGN SFD` |
+| `:ta[g] {tag}` | Filter by tag, e.g. `:tag Ionia` (completes) |
+| `:cha[mpion] {name}` | A champion's legends, units and signature cards (completes) |
+| `:ene[rgy]` / `:pow[er]` / `:mig[ht] {n\|n-m\|n+\|-n}` | Filter by a stat, e.g. `:energy 2-4`; no argument clears it |
+| `:print[ings]` | Show or hide alternate printings |
+| `:lin[ks]` | Same as `gd` |
+| `:dr[aw]` | Draw a sample hand |
+| `:u[ndo]` / `:red[o]` | Undo / redo a deck change |
+| `:h[elp]` | Key help |
+
+## Decklists
+
+Exports and imports use one `<qty> <code> <name>` line per card, under a `#` header for each part of the deck:
+
+```text
+# Legend
+1 OGN-251/298 Loose Cannon
+# Main Deck
+3 OGN-030/298 Jinx - Demolitionist
+…
+# Battlefields
+1 OGN-275/298 Altar to Unity
+# Runes
+6 OGN-007/298 Fury Rune
+6 OGN-166/298 Chaos Rune
+```
+
+Imports also accept `<qty> <name>` lines (resolved to the card's standard printing), `3x` quantities, and section headers ending in `:`, as other deck builders write them. Codes match case-insensitively.
+
+## Card data notes
+
+The card data comes from Riot's public card gallery feed. A few things in it are worked around:
+
+- **Types.** Some Radiance cards have no `type`, or the wrong one (e.g. RAD-059 Supernova, a spell, is listed as a unit). Types are taken from the image's alt text ("Riftbound Spell: …"), which matches the rules text, falling back to the `type` field. The alt text also carries dual types like "Unit, Gear".
+- **Domains.** 11 Radiance cards have no domains in the feed. They're treated as fitting any deck until the data is fixed.
+- **Champions.** Legends and signature cards are tied to their champion by the tag that names a champion unit (e.g. Loose Cannon's "Jinx").
+
+## Layout
+
+| Path | Contents |
+|------|----------|
+| `src/models/` | Cards and the card data snapshot, decks, filters, and the deck rules |
+| `src/store/` | SQLite store (`rusqlite`), embedded migrations, card data importer |
+| `src/stats.rs` | Power and runes by domain, sample hands |
+| `src/ui/app.rs` | The root: views, open deck, undo, tabline, statusline, key chords and counts |
+| `src/ui/cmdline.rs`, `commands.rs` | The command line (editing, history, completion menu) and the ex commands |
+| `src/ui/library/`, `decks/`, `analysis.rs` | The three views |
+| `src/ui/deckview.rs` | The deck window shared by the library and the deck list |
+| `src/ui/syntax.rs` | Card-text highlighting, icon glyphs and span-aware word wrapping |
+| `src/ui/theme.rs`, `widgets.rs` | Highlight groups (Tokyo Night) and window primitives |
+| `assets/` | The PNG export fonts, compiled into the binary |
+| `data/riftbound-card-data/` | The card data submodule |
+| `src/main.rs` | Terminal setup and the event loop |
+| `tests/app.rs` | Headless end-to-end tests driving the UI with key presses |
+| `tests/catalog.rs` | Checks the card model against the real card data |
+
+The UI is Elm-style: components handle keys and messages and return a `Cmd`, and background work (database queries, art downloads, exports) runs on worker threads that report back with a `Msg`.
+
+## License
+
+MIT — see [LICENSE](LICENSE). The bundled Go fonts (`assets/fonts/`) are BSD-licensed; see `assets/fonts/LICENSE`.
+
+Card text, names and art belong to Riot Games and aren't covered by this license; see the card data's [NOTICE](data/riftbound-card-data/NOTICE.md). rift-shell is unofficial and isn't endorsed by Riot Games.
