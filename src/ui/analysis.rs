@@ -1,6 +1,9 @@
-//! The analysis view for the open deck: the energy and power curves and
-//! deck legality on the left; the legend, champion and signature cards,
-//! power against runes by domain, and sample opening hands on the right.
+//! The analysis view for the open deck. On the left, the main deck's energy
+//! curve with each domain's cards stacked as its symbol, and the same curve
+//! for units, spells and gear. On the right, the legend, champion and
+//! signature cards, the power curve (power symbols against runes by
+//! domain), legality, the odds of opening with a unit of 2 energy or less,
+//! and sample opening hands, which mark such units.
 
 use std::collections::HashMap;
 
@@ -10,16 +13,16 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::models::{
-    Card, Deck, MAX_SIGNATURE_CARDS, OPENING_HAND, ValidationResult, Zone, chosen_champion, legend,
-    validate_deck,
+    Card, CardType, Deck, MAX_SIGNATURE_CARDS, MULLIGAN, OPENING_HAND, ValidationResult, Zone,
+    chosen_champion, legend, validate_deck,
 };
-use crate::stats::{self, DomainRow};
+use crate::stats::{self, CHEAP_UNIT_ENERGY, DomainCurve, DomainRow, HandOdds, is_cheap_unit};
 use crate::store::SharedStore;
-use crate::ui::curve;
-use crate::ui::deckview::{self, Problems, summary};
+use crate::ui::deckview::{Problems, summary};
+use crate::ui::domain_chart;
 use crate::ui::keys::{Key, analysis as keys};
 use crate::ui::msg::{Cmd, Msg, err_string};
-use crate::ui::text::{fit, pad_left, truncate};
+use crate::ui::text::{fit, pad_left, split_line, truncate};
 use crate::ui::theme;
 use crate::ui::widgets::{render_lines, vsep, winbar};
 
@@ -29,6 +32,11 @@ pub struct Model {
     cards: HashMap<String, Card>,
 
     domains: Vec<DomainRow>,
+    /// The main deck's energy curve, then units', spells' and gear's.
+    curve: Option<DomainCurve>,
+    by_type: Vec<(&'static str, DomainCurve)>,
+    /// The odds of cheap units in an opening hand.
+    odds: Option<HandOdds>,
     validation: ValidationResult,
     hand: Vec<Card>,
     /// A draw asked for while the deck's cards were loading.
@@ -45,6 +53,9 @@ impl Model {
             deck: None,
             cards: HashMap::new(),
             domains: Vec::new(),
+            curve: None,
+            by_type: Vec::new(),
+            odds: None,
             validation: ValidationResult::default(),
             hand: Vec::new(),
             pending: false,
@@ -90,6 +101,16 @@ impl Model {
                     self.cards = cards;
                     if let Some(deck) = &self.deck {
                         self.domains = stats::domain_rows(deck, &self.cards);
+                        self.odds = Some(stats::cheap_unit_odds(deck, &self.cards, OPENING_HAND));
+                        self.curve = Some(stats::energy_curve(deck, &self.cards, None));
+                        self.by_type = [
+                            ("Units", CardType::Unit),
+                            ("Spells", CardType::Spell),
+                            ("Gear", CardType::Gear),
+                        ]
+                        .into_iter()
+                        .map(|(name, t)| (name, stats::energy_curve(deck, &self.cards, Some(&t))))
+                        .collect();
                         self.validation = validate_deck(Some(deck), &self.cards);
                     }
                     if std::mem::take(&mut self.pending) {
@@ -152,7 +173,7 @@ impl Model {
         }
 
         let left_w = (area.width / 2)
-            .max(curve::ENERGY.width() as u16 + 2)
+            .max(domain_chart::WIDTH as u16 + 2)
             .min(area.width);
         let left = Rect {
             width: left_w,
@@ -168,27 +189,28 @@ impl Model {
         let deck = self.deck.as_ref().expect("checked above");
         let curve_title = vec![Span::raw(format!(" Energy curve · {}", deck.name))];
         let curve_right = {
-            let mut s = summary(
+            let mut s = Vec::new();
+            if let Some(c) = &self.curve {
+                s.push(Span::styled(domain_chart::average(c), theme::FG_BOLD));
+                s.push(Span::raw("  "));
+            }
+            s.extend(summary(
                 deck.zone_count(Zone::Main, &self.cards),
                 Problems::of(&self.validation),
-            );
+            ));
             s.push(Span::raw(" "));
             s
         };
+        let cards = self.curve.as_ref().map_or(0, |c| c.cards);
         stack(
             frame,
             left,
             vec![
-                (curve_title, curve_right, self.curve_lines(curve::ENERGY, 4)),
+                (curve_title, curve_right, self.energy_lines()),
                 (
-                    vec![Span::raw(" Power curve")],
-                    Vec::new(),
-                    self.curve_lines(curve::POWER, 3),
-                ),
-                (
-                    vec![Span::raw(" Legality")],
-                    Vec::new(),
-                    self.legality_lines(),
+                    vec![Span::raw(" Energy curve by type")],
+                    vec![Span::styled(format!("{cards} cards "), theme::LABEL)],
+                    self.type_lines(left_w as usize),
                 ),
             ],
         );
@@ -209,9 +231,37 @@ impl Model {
                     self.champion_lines(w),
                 ),
                 (
-                    vec![Span::raw(" Power and runes")],
+                    vec![Span::raw(" Power curve")],
+                    vec![Span::styled(
+                        format!(
+                            "{} domain{} · {} runes ",
+                            self.domains.len(),
+                            if self.domains.len() == 1 { "" } else { "s" },
+                            self.domains.iter().map(|r| r.runes).sum::<i32>()
+                        ),
+                        theme::LABEL,
+                    )],
+                    self.domain_lines(w),
+                ),
+                (
+                    vec![Span::raw(" Legality")],
                     Vec::new(),
-                    self.domain_lines(),
+                    self.legality_lines(),
+                ),
+                (
+                    vec![Span::raw(format!(
+                        " Opening hand odds · units ≤{CHEAP_UNIT_ENERGY} energy"
+                    ))],
+                    self.odds
+                        .as_ref()
+                        .map(|o| {
+                            vec![Span::styled(
+                                format!("{} of {} cards ", o.hits, o.pool),
+                                theme::LABEL,
+                            )]
+                        })
+                        .unwrap_or_default(),
+                    self.odds_lines(w),
                 ),
                 (
                     vec![Span::raw(" Opening hand")],
@@ -222,49 +272,57 @@ impl Model {
         );
     }
 
-    /// The main deck's curve along `axis`: a type grid, then bars
-    /// `bar_height` rows tall.
-    fn curve_lines(&self, axis: curve::Axis, bar_height: i32) -> Vec<Line<'static>> {
-        let Some(deck) = &self.deck else {
+    /// The cards by domain, and the main deck's energy curve stacked by
+    /// domain (units, spells and gear: no legend, battlefields or runes).
+    fn energy_lines(&self) -> Vec<Line<'static>> {
+        let Some(curve) = &self.curve else {
             return Vec::new();
         };
-        let d = deckview::curve(axis, deck, &self.cards);
-        let mut lines: Vec<Line<'static>> = d.grid().into_iter().map(indent).collect();
-        lines.push(Line::default());
-        lines.extend(d.bars(bar_height).into_iter().map(indent));
+        if curve.cards == 0 {
+            return vec![Line::styled(
+                " No units, spells or gear yet",
+                theme::COMMENT_STYLE,
+            )];
+        }
+        let mut lines = vec![domain_chart::legend(curve), Line::default()];
+        lines.extend(domain_chart::bars(curve, ENERGY_BARS));
         lines
     }
 
-    /// Per domain: main-deck cards, the cards that cost power and their
-    /// total power, and the runes in the rune deck.
-    fn domain_lines(&self) -> Vec<Line<'static>> {
+    /// The energy curve of each of units, spells and gear, under a line
+    /// with its count and average.
+    fn type_lines(&self, w: usize) -> Vec<Line<'static>> {
+        let mut lines = Vec::new();
+        for (name, curve) in &self.by_type {
+            let left = vec![
+                Span::styled(
+                    format!(" {name} "),
+                    theme::VARIABLE.add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(curve.cards.to_string(), theme::LABEL),
+            ];
+            let right = vec![Span::styled(
+                format!("{} ", domain_chart::average(curve)),
+                theme::FG_BOLD,
+            )];
+            let width = w.min(domain_chart::WIDTH + 1);
+            lines.push(split_line(left, right, width, Style::new()));
+            if curve.cards > 0 {
+                lines.extend(domain_chart::bars(curve, TYPE_BARS));
+            }
+        }
+        lines
+    }
+
+    /// Power symbols by domain against the runes that pay for them.
+    fn domain_lines(&self, w: usize) -> Vec<Line<'static>> {
         if self.domains.is_empty() {
             return vec![Line::styled(
                 " Add a legend to set the deck's domains",
                 theme::COMMENT_STYLE,
             )];
         }
-        const NAME_W: usize = 8;
-        const COL_W: usize = 7;
-        let mut lines = vec![Line::from(vec![
-            Span::styled(format!("   {}", fit("", NAME_W)), theme::LABEL),
-            Span::styled(pad_left("Cards", COL_W), theme::LABEL),
-            Span::styled(pad_left("Power", COL_W), theme::LABEL),
-            Span::styled(pad_left("Σ", COL_W), theme::LABEL),
-            Span::styled(pad_left("Runes", COL_W), theme::LABEL),
-        ])];
-        for row in &self.domains {
-            let color = Style::new().fg(theme::domain_color(&row.domain));
-            lines.push(Line::from(vec![
-                Span::styled(format!(" {} ", theme::domain_symbol(&row.domain)), color),
-                Span::styled(fit(row.domain.as_str(), NAME_W), color),
-                Span::styled(pad_left(&row.cards.to_string(), COL_W), theme::NUMBER),
-                Span::styled(pad_left(&row.power_cards.to_string(), COL_W), theme::NUMBER),
-                Span::styled(pad_left(&row.power_total.to_string(), COL_W), theme::NUMBER),
-                Span::styled(pad_left(&row.runes.to_string(), COL_W), theme::NUMBER),
-            ]));
-        }
-        lines
+        domain_chart::power(&self.domains, w.min(48))
     }
 
     fn legality_lines(&self) -> Vec<Line<'static>> {
@@ -339,6 +397,48 @@ impl Model {
         lines
     }
 
+    /// The chance of at least one cheap unit in the opening hand as a
+    /// gauge, and after a mulligan, then of each number of them.
+    fn odds_lines(&self, w: usize) -> Vec<Line<'static>> {
+        let Some(odds) = &self.odds else {
+            return Vec::new();
+        };
+        if odds.pool == 0 {
+            return vec![Line::styled(" No cards to draw yet", theme::COMMENT_STYLE)];
+        }
+        const LABEL_W: usize = 15;
+        const PCT_W: usize = 7;
+        let bar_w = w.saturating_sub(1 + LABEL_W + PCT_W + 1).clamp(4, 40);
+        let headline = |label: &str, p: f64| {
+            let style = if p >= GOOD_ODDS {
+                theme::DIAG_OK
+            } else if p >= FAIR_ODDS {
+                theme::DIAG_WARN
+            } else {
+                theme::DIAG_ERROR
+            };
+            let mut spans = vec![Span::styled(fit(label, LABEL_W + 1), theme::FG_BOLD)];
+            spans.extend(gauge(p, bar_w, style));
+            spans.push(Span::styled(percent(p), style.add_modifier(Modifier::BOLD)));
+            Line::from(spans)
+        };
+        let mut lines = vec![
+            headline(" At least 1", odds.at_least_one()),
+            headline(&format!(" Mulligan {MULLIGAN}"), odds.with_mulligan),
+            Line::default(),
+        ];
+        for (k, p) in odds.exactly.iter().enumerate() {
+            let label = format!(" {k} unit{}", if k == 1 { "" } else { "s" });
+            let mut row = vec![Span::styled(fit(&label, LABEL_W + 1), theme::LABEL)];
+            row.extend(gauge(*p, bar_w, theme::FUNCTION));
+            row.push(Span::styled(percent(*p), theme::NUMBER));
+            lines.push(Line::from(row));
+        }
+        lines
+    }
+
+    /// The drawn cards under column headings, units of
+    /// [`CHEAP_UNIT_ENERGY`] or less marked.
     fn hand_lines(&self, w: usize) -> Vec<Line<'static>> {
         if self.hand.is_empty() {
             return vec![Line::styled(
@@ -346,47 +446,118 @@ impl Model {
                 theme::COMMENT_STYLE,
             )];
         }
-        self.hand.iter().map(|c| card_line(c, w)).collect()
+        let cols = HandCols::new(w);
+        let mut lines = vec![cols.header()];
+        lines.extend(self.hand.iter().map(|c| cols.row(c)));
+        let cheap = self.hand.iter().filter(|c| is_cheap_unit(c)).count();
+        lines.push(Line::styled(
+            match cheap {
+                0 => format!(" ✗ No unit at ≤{CHEAP_UNIT_ENERGY} energy"),
+                n => format!(
+                    " ▶ {n} unit{} at ≤{CHEAP_UNIT_ENERGY} energy",
+                    if n == 1 { "" } else { "s" }
+                ),
+            },
+            if cheap == 0 {
+                theme::DIAG_WARN
+            } else {
+                theme::DIAG_OK
+            },
+        ));
+        lines
     }
 }
 
-/// One drawn card: type, name, and energy/power/might.
-pub fn card_line(c: &Card, w: usize) -> Line<'static> {
-    let stats = stat_text(c);
-    let name_w = w.saturating_sub(1 + 6 + stats.len() + 2);
-    Line::from(vec![
-        Span::raw(" "),
-        Span::styled(fit(theme::card_short(c), 6), theme::card(c)),
-        Span::styled(
-            fit(&truncate(&c.display_name, name_w.saturating_sub(1)), name_w),
-            theme::VARIABLE,
-        ),
-        Span::styled(format!(" {stats}"), theme::NUMBER),
-    ])
-}
+/// Rows the energy curve's tallest bar takes.
+const ENERGY_BARS: usize = 6;
+/// Rows each type's tallest bar takes.
+const TYPE_BARS: usize = 3;
 
-/// "E3 P1 M4": energy, power and might (or an equipment's "M+2"), each
-/// only when the card has it.
-pub fn stat_text(c: &Card) -> String {
-    let might = c
-        .might
-        .map(|m| format!("M{m}"))
-        .or(c.might_bonus.map(|b| format!("M+{b}")));
-    [
-        c.energy.map(|e| format!("E{e}")),
-        c.power.map(|p| format!("P{p}")),
-        might,
+/// At least this chance of a cheap unit shows as good; at least
+/// [`FAIR_ODDS`], fair; less, poor.
+const GOOD_ODDS: f64 = 0.8;
+const FAIR_ODDS: f64 = 0.6;
+
+/// A bar `w` cells wide (and a space), filled to `p` (0 to 1) with solid
+/// blocks in `style`, the rest shaded: it reads by shape as well as
+/// colour.
+fn gauge(p: f64, w: usize, style: Style) -> Vec<Span<'static>> {
+    let filled = ((p * w as f64).round() as usize).min(w);
+    vec![
+        Span::styled("█".repeat(filled), style),
+        Span::styled(format!("{} ", "░".repeat(w - filled)), theme::NON_TEXT),
     ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" ")
 }
 
-fn indent(line: Line<'static>) -> Line<'static> {
-    let mut spans = vec![Span::raw(" ")];
-    spans.extend(line.spans);
-    Line::from(spans)
+fn percent(p: f64) -> String {
+    pad_left(&format!("{:.1}%", p * 100.0), 6)
+}
+
+/// The opening hand's columns: a mark, type, name, and energy, power and
+/// might each in its own column.
+struct HandCols {
+    name: usize,
+}
+
+const MARK_W: usize = 3;
+const TYPE_W: usize = 7;
+const STAT_W: usize = 4;
+
+impl HandCols {
+    fn new(w: usize) -> Self {
+        Self {
+            name: w.saturating_sub(MARK_W + TYPE_W + 3 * STAT_W + 1).min(36),
+        }
+    }
+
+    fn header(&self) -> Line<'static> {
+        Line::from(vec![
+            Span::raw(" ".repeat(MARK_W)),
+            Span::styled(fit("Type", TYPE_W), theme::LABEL),
+            Span::styled(fit("Name", self.name), theme::LABEL),
+            Span::styled(pad_left("En", STAT_W), theme::LABEL),
+            Span::styled(pad_left("Pw", STAT_W), theme::LABEL),
+            Span::styled(pad_left("Mt", STAT_W), theme::LABEL),
+        ])
+    }
+
+    /// A card's row. A cheap unit is marked ▶ (so it reads without colour)
+    /// and its name and energy are bold green.
+    fn row(&self, c: &Card) -> Line<'static> {
+        let cheap = is_cheap_unit(c);
+        let stat = |v: Option<String>, style: Style| match v {
+            Some(v) => Span::styled(pad_left(&v, STAT_W), style),
+            None => Span::styled(pad_left("·", STAT_W), theme::NON_TEXT),
+        };
+        let might = c
+            .might
+            .map(|m| m.to_string())
+            .or(c.might_bonus.map(|b| format!("+{b}")));
+        let (mark, name_style, energy_style) = if cheap {
+            let hi = theme::DIAG_OK.add_modifier(Modifier::BOLD);
+            (Span::styled(" ▶ ", hi), hi, hi)
+        } else {
+            (
+                Span::raw(" ".repeat(MARK_W)),
+                theme::VARIABLE,
+                theme::NUMBER,
+            )
+        };
+        Line::from(vec![
+            mark,
+            Span::styled(fit(theme::card_short(c), TYPE_W), theme::card(c)),
+            Span::styled(
+                fit(
+                    &truncate(&c.display_name, self.name.saturating_sub(1)),
+                    self.name,
+                ),
+                name_style,
+            ),
+            stat(c.energy.map(|e| e.to_string()), energy_style),
+            stat(c.power.map(|p| p.to_string()), theme::NUMBER),
+            stat(might, theme::NUMBER),
+        ])
+    }
 }
 
 type Section = (Vec<Span<'static>>, Vec<Span<'static>>, Vec<Line<'static>>);

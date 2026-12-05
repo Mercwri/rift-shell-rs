@@ -17,7 +17,7 @@ use crate::models::{
 };
 use crate::stats;
 use crate::store::SharedStore;
-use crate::ui::curve::{self, Axis, Glyphs};
+use crate::ui::curve::{self, Axis};
 use crate::ui::deckview;
 use crate::ui::library::art::{decode_image, download_art, local_name};
 use crate::ui::msg::{Cmd, ExportOutcome, Msg, err_string};
@@ -370,8 +370,8 @@ fn load_card_thumb(image_dir: Option<&Path>, card: &Card) -> Option<RgbaImage> {
 /// ASCII.
 fn curve_grid_lines(axis: Axis, deck: &Deck, cards: &HashMap<String, Card>) -> Vec<String> {
     let d = deckview::curve(axis, deck, cards);
-    let mut lines = d.grid_text(Glyphs::Ascii);
-    lines.extend(d.bars_text(4, Glyphs::Ascii));
+    let mut lines = d.grid_text();
+    lines.extend(d.bars_text(4));
     lines
 }
 

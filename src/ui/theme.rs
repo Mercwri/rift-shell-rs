@@ -82,6 +82,8 @@ pub const NUMBER: Style = Style::new().fg(ORANGE);
 pub const CONSTANT: Style = Style::new().fg(DARK5);
 pub const PUNCT: Style = Style::new().fg(BLUE5);
 pub const LABEL: Style = Style::new().fg(DARK5);
+/// A figure that leads, like a chart's counts.
+pub const FG_BOLD: Style = Style::new().fg(FG).add_modifier(BOLD);
 pub const VARIABLE: Style = Style::new().fg(FG);
 /// Game icons in card text: energy, might, exhaust and rune symbols.
 pub const ICON: Style = Style::new().fg(YELLOW);

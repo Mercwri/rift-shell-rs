@@ -288,9 +288,9 @@ fn full_workflow() {
     assert_eq!(d.app.active_view(), View::Analysis);
     d.key("d");
     let s = d.show("analysis with a hand");
-    assert!(s.contains("Energy curve") && s.contains("Power curve"));
+    assert!(s.contains("Energy curve") && s.contains("Energy curve by type"));
     assert!(s.contains("Champion") && s.contains("Opening hand"));
-    assert!(s.contains("Power and runes") && s.contains("Legality"));
+    assert!(s.contains("Power curve") && s.contains("Legality"));
     assert!(
         s.contains("No legend"),
         "the legality list names what's missing"
@@ -986,5 +986,74 @@ fn storage_boxes_hold_owned_cards() {
     let s = d2.show("after restart");
     assert!(s.contains("Vex box") && !s.contains("Binder"), "{s}");
     assert!(s.contains("9 in box"), "{s}");
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn analysis_stacks_curves_by_domain() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.ex("import tests/fixtures/vex.txt").ex("e vex").key("#");
+    let s = d.show("Vex analysis");
+
+    // Cards by domain, an average, and the stacked energy curve.
+    assert!(s.contains("Energy curve · vex"), "{s}");
+    assert!(s.contains("■ Calm") && s.contains("★ Chaos"), "{s}");
+    assert!(s.contains("avg "), "{s}");
+    assert!(!s.contains("no legend, battlefields or runes"), "{s}");
+    assert!(s.contains(" 0  1  2  3  4  5  6  7  8  9  10+"), "{s}");
+    // By type, each with its own curve.
+    for t in ["Units", "Spells", "Gear"] {
+        assert!(s.lines().any(|l| l.contains(&format!(" {t} "))), "{t}: {s}");
+    }
+    // Power symbols against the 6 + 6 runes.
+    assert!(
+        s.contains("Power curve") && s.contains("2 domains · 12 runes"),
+        "{s}"
+    );
+    let calm = s
+        .lines()
+        .find(|l| l.contains("■ Calm") && l.contains("symbols"))
+        .unwrap();
+    assert!(calm.contains("6 runes"), "{calm}");
+
+    // Bars stack each domain's symbol, so they read without colour, and
+    // each symbol keeps its domain's colour.
+    assert!(s.contains("■■") && s.contains("★★"), "{s}");
+    let buf = d.buffer();
+    let colour = |glyph: &str| -> std::collections::HashSet<Color> {
+        (0..d.h)
+            .flat_map(|y| (0..d.w).map(move |x| (x, y)))
+            .filter(|&(x, y)| buf[(x, y)].symbol() == glyph)
+            .map(|(x, y)| buf[(x, y)].fg)
+            .collect()
+    };
+    let (calm, chaos) = (colour("■"), colour("★"));
+    assert_eq!((calm.len(), chaos.len()), (1, 1), "{calm:?} {chaos:?}");
+    assert_ne!(calm, chaos);
+
+    // The odds of opening with a unit of 2 energy or less, and a drawn
+    // hand with energy, power and might in columns.
+    assert!(s.contains("Opening hand odds · units ≤2 energy"), "{s}");
+    assert!(s.contains("At least 1") && s.contains("4 units"), "{s}");
+    let mulligan = s
+        .lines()
+        .find(|l| l.contains("Mulligan 2"))
+        .expect("mulligan odds");
+    assert!(
+        mulligan.contains("77.4%"),
+        "8 of 39: 61.7% + 38.3% × 41.0%: {mulligan}"
+    );
+    d.key("d");
+    let s = d.show("Vex analysis with a hand");
+    let header = s
+        .lines()
+        .find(|l| l.contains("Type") && l.contains("En  Pw  Mt"))
+        .expect("hand columns");
+    assert!(header.contains("Name"), "{header}");
+    assert!(
+        s.contains("energy") && (s.contains("▶ ") || s.contains("✗ No unit at ≤2 energy")),
+        "the hand says whether it has an early unit: {s}"
+    );
     let _ = std::fs::remove_file(db);
 }

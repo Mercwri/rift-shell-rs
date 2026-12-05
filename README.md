@@ -16,7 +16,7 @@ The interface follows Neovim conventions: a tabline, split windows with winbars,
 - **Decks**: create, rename, clone, delete, import (a decklist file or the clipboard) and export (`.txt`, clipboard, or a PNG image).
 - **Collection**: every printing with the copies you own, in one pane; `a`/`x` add and remove copies (`4a` adds four). With a deck open, each card the deck uses shows how many it needs and how many you're short, counted by name so any printing you own counts, and a summary line totals what's left to get; `m` lists just those cards. `f` narrows it with the library's filter picker, and quick entry (`i`) takes collector numbers as printed (`42`, `42a`, `300*`, `42x3`), so going through a set is a matter of typing numbers.
 - **Assignments**: storage boxes (deck boxes, binders, any container) that track where your copies physically are. Boxes hold only copies you own and haven't put in another box, with no limit on size; an empty box is fine. A box can be linked to the deck it holds, then shows what the deck still needs from it, and `F` fills it from your free copies.
-- **Analysis**: energy × type and power × type curves (cards without a power cost in the 0 column), power costs against runes per domain, legality, the legend/champion/signature line-up, and sample opening hands. The PNG export shows the same curves.
+- **Analysis**: the main deck's cards by domain and its energy curve with each domain's cards stacked as its symbol in its colour (`■■` Calm, `★★` Chaos, so they read without colour; cards of two domains as `◈◈` Multi), the same curve for units, spells and gear with their averages, the power curve (power symbols against runes per domain), legality, the legend/champion/signature line-up, the hypergeometric odds of opening with a unit of 2 energy or less (at least one, at least one after a mulligan of 2, and each number of them), and sample opening hands with energy, power and might in columns and those early units marked `▶`. The PNG export keeps its energy × type and power × type grids.
 
 ## Deck rules
 
@@ -245,7 +245,7 @@ Riot's gallery has errors, which rift-shell works around when the data is loaded
 | `src/models/` | Cards, the card data snapshot and its corrections, decks, filters, the deck rules, the collection and storage boxes |
 | `src/store/` | SQLite store (`rusqlite`), embedded migrations, card data importer |
 | `src/sync.rs` | Syncing decks, the collection and boxes with Cloudflare D1 over its REST API |
-| `src/stats.rs` | Power and runes by domain, sample hands |
+| `src/stats.rs` | Energy curves by domain, power and runes by domain, opening-hand odds, sample hands |
 | `src/ui/app.rs` | The root: views, open deck, undo, tabline, statusline, key chords and counts |
 | `src/ui/cmdline.rs`, `commands.rs` | The command line (editing, history, completion menu) and the ex commands |
 | `src/ui/library/`, `decks/`, `analysis.rs`, `collection.rs`, `assignments.rs` | The five views |

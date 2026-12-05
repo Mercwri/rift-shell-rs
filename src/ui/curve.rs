@@ -1,8 +1,8 @@
 //! A main deck's "curves": energy × type and power × type grids for the
-//! analysis view and the PNG share image, and a compact energy sparkline for
-//! deck windows.
+//! PNG share image, and a compact energy sparkline for deck windows. (The
+//! analysis view draws its curves by domain: see `domain_chart`.)
 
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::theme;
@@ -75,30 +75,6 @@ pub struct Data {
     grand: i32,
 }
 
-/// Text style for the plain-text renderings: the TUI uses box-drawing
-/// characters, the PNG export sticks to ASCII.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Glyphs {
-    Unicode,
-    Ascii,
-}
-
-impl Glyphs {
-    fn divider(self) -> &'static str {
-        match self {
-            Glyphs::Unicode => "─",
-            Glyphs::Ascii => "-",
-        }
-    }
-
-    fn bar(self) -> &'static str {
-        match self {
-            Glyphs::Unicode => "█",
-            Glyphs::Ascii => "#",
-        }
-    }
-}
-
 impl Data {
     /// Tallies deck entries by type and cost along `axis`. `stat` resolves
     /// a card code to its type and cost; codes it returns `None` for
@@ -133,8 +109,8 @@ impl Data {
         0..=self.axis.max
     }
 
-    /// Header, one row per type, a divider and a totals row, as plain text.
-    pub fn grid_text(&self, glyphs: Glyphs) -> Vec<String> {
+    /// Header, one row per type, a divider and a totals row, as ASCII.
+    pub fn grid_text(&self) -> Vec<String> {
         let mut lines = Vec::with_capacity(GRID_LINES);
         let mut hdr = " ".repeat(CAT_W);
         for c in self.costs() {
@@ -152,7 +128,7 @@ impl Data {
             lines.push(row);
         }
 
-        lines.push(glyphs.divider().repeat(self.axis.width()));
+        lines.push("-".repeat(self.axis.width()));
 
         let mut tot = format!("{:<CAT_W$}", "Tot");
         for n in &self.totals {
@@ -164,15 +140,15 @@ impl Data {
     }
 
     /// A cost-distribution bar chart `height` rows tall plus an axis row,
-    /// as plain text.
-    pub fn bars_text(&self, height: i32, glyphs: Glyphs) -> Vec<String> {
+    /// as ASCII.
+    pub fn bars_text(&self, height: i32) -> Vec<String> {
         let max_v = self.totals.iter().copied().max().unwrap_or(0);
         let mut lines = Vec::new();
         for row in (1..=height).rev() {
             let mut line = " ".repeat(CAT_W);
             for n in &self.totals {
                 let filled = max_v > 0 && n * height / max_v >= row;
-                let c = if filled { glyphs.bar() } else { " " };
+                let c = if filled { "#" } else { " " };
                 line += &format!("{c:>COL_W$}");
             }
             lines.push(line);
@@ -188,62 +164,6 @@ impl Data {
     /// Per-cost totals.
     pub fn totals(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
         self.costs().zip(self.totals.iter().copied())
-    }
-
-    /// The grid with each cell highlighted: types in their colour,
-    /// counts as numbers, empty cells dimmed ([`GRID_LINES`] lines).
-    pub fn grid(&self) -> Vec<Line<'static>> {
-        let mut lines = Vec::with_capacity(GRID_LINES);
-        let mut hdr = vec![Span::styled(" ".repeat(CAT_W), theme::LABEL)];
-        for c in self.costs() {
-            hdr.push(Span::styled(
-                format!("{:>COL_W$}", self.axis.label(c)),
-                theme::LABEL,
-            ));
-        }
-        hdr.push(Span::styled(format!("{:>COL_W$}", "Σ"), theme::LABEL));
-        lines.push(Line::from(hdr));
-
-        for (ci, label) in CAT_LABELS.iter().enumerate() {
-            let mut row = vec![Span::styled(
-                format!("{label:<CAT_W$}"),
-                theme::card_type(Some(&CAT_KINDS[ci])),
-            )];
-            for n in &self.counts[ci] {
-                row.push(styled_cell(*n, theme::NUMBER));
-            }
-            row.push(styled_cell(self.counts[ci].iter().sum(), theme::NUMBER));
-            lines.push(Line::from(row));
-        }
-        lines.push(Line::styled(
-            Glyphs::Unicode.divider().repeat(self.axis.width()),
-            theme::NON_TEXT,
-        ));
-        let bold = theme::NUMBER.add_modifier(Modifier::BOLD);
-        let mut tot = vec![Span::styled(format!("{:<CAT_W$}", "Tot"), theme::LABEL)];
-        for n in &self.totals {
-            tot.push(styled_cell(*n, bold));
-        }
-        tot.push(styled_cell(self.grand, bold));
-        lines.push(Line::from(tot));
-        lines
-    }
-
-    /// The bar chart as styled lines (`height` + 1 of them).
-    pub fn bars(&self, height: i32) -> Vec<Line<'static>> {
-        let text = self.bars_text(height, Glyphs::Unicode);
-        let last = text.len() - 1;
-        text.into_iter()
-            .enumerate()
-            .map(|(i, t)| {
-                let style = if i == last {
-                    theme::LABEL
-                } else {
-                    theme::FUNCTION
-                };
-                Line::styled(t, style)
-            })
-            .collect()
     }
 
     /// A compact chart: two rows of eighth-block bars, the count under each
@@ -334,7 +254,7 @@ mod tests {
         assert_eq!(d.counts[0][ENERGY.max as usize], 1, "energy 12 not clamped");
         assert_eq!(d.totals[0], 1);
 
-        let grid = d.grid_text(Glyphs::Unicode);
+        let grid = d.grid_text();
         assert_eq!(grid.len(), GRID_LINES);
         assert_eq!(grid[0], "      0  1  2  3  4  5  6  7  8 9+  Σ");
         assert!(grid[1].starts_with("Unt"));
@@ -350,7 +270,7 @@ mod tests {
             "a" => Some((CardType::Spell, 0)),
             _ => Some((CardType::Unit, 2)),
         });
-        let grid = d.grid_text(Glyphs::Ascii);
+        let grid = d.grid_text();
         assert_eq!(grid[0], "      0  1  2  3 4+  Σ");
         assert_eq!(grid[1], "Unt   ·  ·  2  ·  ·  2");
         assert_eq!(grid[2], "Spl   3  ·  ·  ·  ·  3");
@@ -360,8 +280,7 @@ mod tests {
     #[test]
     fn bars_line_count() {
         let d = Data::compute(ENERGY, &[], |_| None);
-        assert_eq!(d.bars_text(4, Glyphs::Ascii).len(), 5);
-        assert_eq!(d.bars(4).len(), 5);
+        assert_eq!(d.bars_text(4).len(), 5);
         assert_eq!(d.spark().len(), SPARK_LINES);
     }
 }

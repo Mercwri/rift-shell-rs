@@ -71,6 +71,9 @@ pub const MAX_SIGNATURE_CARDS: i32 = 3;
 pub const SIDEBOARD_MAX: i32 = 10;
 /// Cards in an opening hand.
 pub const OPENING_HAND: usize = 4;
+/// Cards of the opening hand a player may set aside (to the bottom of the
+/// deck) and replace by drawing as many.
+pub const MULLIGAN: usize = 2;
 
 /// The part of a deck a card is played from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

@@ -11,6 +11,7 @@ pub mod commands;
 mod curve;
 mod decks;
 mod deckview;
+mod domain_chart;
 mod help;
 pub mod keys;
 mod library;
