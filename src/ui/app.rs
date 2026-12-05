@@ -18,7 +18,7 @@ use super::msg::{Cmd, Echo, Level, Msg, PromptKind, err_string};
 use super::text::{split_line, width};
 use super::theme::{self, Mode};
 use super::widgets::{fill, render_lines};
-use super::{decks, help, library};
+use super::{collection, decks, help, library};
 use crate::models::{
     Board, CARDS_PATH, Card, CardFilter, Catalog, Deck, Snapshot, ValidationResult, Zone,
     domain_identity, settle_champion, validate_deck,
@@ -40,9 +40,10 @@ pub enum View {
     Library,
     Decks,
     Analysis,
+    Collection,
 }
 
-const VIEWS: [View; 3] = [View::Library, View::Decks, View::Analysis];
+const VIEWS: [View; 4] = [View::Library, View::Decks, View::Analysis, View::Collection];
 
 impl View {
     fn label(self) -> &'static str {
@@ -50,6 +51,7 @@ impl View {
             View::Library => "Library",
             View::Decks => "Decks",
             View::Analysis => "Analysis",
+            View::Collection => "Collection",
         }
     }
 }
@@ -63,6 +65,7 @@ pub struct App {
     library: library::Model,
     decks: decks::Model,
     analysis: analysis::Model,
+    collection: collection::Model,
 
     active_deck: Option<Deck>,
     /// The rule check of the open deck.
@@ -90,6 +93,7 @@ impl App {
         let library = library::Model::new(store.clone(), image_dir.clone());
         let decks = decks::Model::new(store.clone(), image_dir);
         let analysis = analysis::Model::new(store.clone());
+        let collection = collection::Model::new(store.clone());
         Self {
             store,
             width: 0,
@@ -98,6 +102,7 @@ impl App {
             library,
             decks,
             analysis,
+            collection,
             active_deck: None,
             validation: ValidationResult::default(),
             undo: Vec::new(),
@@ -115,7 +120,12 @@ impl App {
     }
 
     pub fn init(&mut self) -> Cmd {
-        Cmd::batch([self.library.init(), self.decks.init(), self.load_names()])
+        Cmd::batch([
+            self.library.init(),
+            self.decks.init(),
+            self.collection.load(),
+            self.load_names(),
+        ])
     }
 
     pub fn active_view(&self) -> View {
@@ -156,6 +166,7 @@ impl App {
                 self.library.init(),
                 self.load_names(),
                 self.decks.reload(),
+                self.collection.load(),
             ]),
             Msg::Synced { result: Err(e), .. } => Cmd::error(format!("Sync failed: {e}")),
             Msg::Synced {
@@ -225,6 +236,7 @@ impl App {
             | Msg::DeckImported(_)) => self.decks.update(msg),
 
             msg @ Msg::AnalysisCardsLoaded(_) => self.analysis.update(msg),
+            msg @ Msg::CollectionLoaded(_) => self.collection.update(msg),
         }
     }
 
@@ -265,6 +277,7 @@ impl App {
         self.decks.set_active(None);
         self.library
             .set_diagnostics(Default::default(), Problems::default());
+        self.collection.set_deck(None);
         Cmd::batch([
             self.library.set_active_deck(None),
             self.analysis.set_deck(None),
@@ -317,8 +330,9 @@ impl App {
             self.library.set_active_deck(Some(deck.clone()))
         }];
         if self.view == View::Analysis {
-            cmds.push(self.analysis.set_deck(Some(deck)));
+            cmds.push(self.analysis.set_deck(Some(deck.clone())));
         }
+        self.collection.set_deck(Some(deck));
         Cmd::batch(cmds)
     }
 
@@ -519,6 +533,7 @@ impl App {
             (global::VIEW_LIBRARY, View::Library),
             (global::VIEW_DECKS, View::Decks),
             (global::VIEW_ANALYSIS, View::Analysis),
+            (global::VIEW_COLLECTION, View::Collection),
         ] {
             if key.is(&binding) {
                 return self.switch_view(view);
@@ -530,7 +545,7 @@ impl App {
         if key.is(&global::REDO) {
             return self.undo_redo(true);
         }
-        if self.view == View::Library && key.is(&lib_keys::SEARCH) {
+        if matches!(self.view, View::Library | View::Collection) && key.is(&lib_keys::SEARCH) {
             self.cmdline = Some(CmdLine::new(
                 cmdline::Kind::Search,
                 self.search_history.clone(),
@@ -542,6 +557,7 @@ impl App {
             View::Library => self.library.handle_key(&key),
             View::Decks => self.decks.handle_key(&key),
             View::Analysis => self.analysis.handle_key(&key),
+            View::Collection => self.collection.handle_key(&key),
         }
     }
 
@@ -551,6 +567,10 @@ impl App {
             View::Library => Cmd::None,
             View::Decks => self.decks.reload(),
             View::Analysis => self.analysis.set_deck(self.active_deck.clone()),
+            View::Collection => {
+                self.collection.set_deck(self.active_deck.clone());
+                Cmd::None
+            }
         }
     }
 
@@ -563,7 +583,11 @@ impl App {
             cmdline::Action::Changed => match line.kind {
                 cmdline::Kind::Search => {
                     let text = line.text();
-                    self.library.search_preview(&text)
+                    if self.view == View::Collection {
+                        self.collection.search_preview(&text)
+                    } else {
+                        self.library.search_preview(&text)
+                    }
                 }
                 _ => Cmd::None,
             },
@@ -586,6 +610,9 @@ impl App {
             cmdline::Action::Cancel => {
                 let line = self.cmdline.take().expect("checked above");
                 match line.kind {
+                    cmdline::Kind::Search if self.view == View::Collection => {
+                        self.collection.search_cancel()
+                    }
                     cmdline::Kind::Search => self.library.search_cancel(),
                     _ => Cmd::None,
                 }
@@ -599,7 +626,11 @@ impl App {
                     }
                     cmdline::Kind::Search => {
                         remember(&mut self.search_history, &text);
-                        self.library.search_commit(&text)
+                        if self.view == View::Collection {
+                            self.collection.search_commit(&text)
+                        } else {
+                            self.library.search_commit(&text)
+                        }
                     }
                     cmdline::Kind::Prompt(p) => self.answer_prompt(p.kind, text),
                 }
@@ -786,6 +817,7 @@ impl App {
                 ViewName::Library => View::Library,
                 ViewName::Decks => View::Decks,
                 ViewName::Analysis => View::Analysis,
+                ViewName::Collection => View::Collection,
             }),
             Command::Search(text) => {
                 self.view = View::Library;
@@ -919,6 +951,7 @@ impl App {
             View::Library => self.library.render(frame, body),
             View::Decks => self.decks.render(frame, body),
             View::Analysis => self.analysis.render(frame, body),
+            View::Collection => self.collection.render(frame, body),
         }
         self.render_statusline(frame, status);
 
@@ -1013,6 +1046,7 @@ impl App {
             View::Decks if self.decks.preview_focused() => vec!["preview".into()],
             View::Decks => Vec::new(),
             View::Analysis => self.active_deck.iter().map(|d| d.name.clone()).collect(),
+            View::Collection => self.collection.crumbs(),
         };
         for (i, c) in crumbs.into_iter().enumerate() {
             let sep = if i == 0 { "  " } else { " › " };
@@ -1034,6 +1068,7 @@ impl App {
             View::Library => Some(self.library.ruler()),
             View::Decks => Some(self.decks.ruler()),
             View::Analysis => None,
+            View::Collection => Some(self.collection.ruler()),
         };
         if let Some((cursor, top, height, total)) = ruler.filter(|r| r.3 > 0) {
             right.push(Span::styled(

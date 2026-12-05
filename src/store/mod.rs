@@ -1,6 +1,7 @@
-//! SQLite persistence for cards, decks and session state.
+//! SQLite persistence for cards, decks, the collection and session state.
 
 mod cards;
+mod collection;
 mod decks;
 mod importer;
 mod migrate;

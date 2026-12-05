@@ -18,6 +18,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "003_effect_and_might_bonus.sql",
         include_str!("migrations/003_effect_and_might_bonus.sql"),
     ),
+    (
+        "004_collection.sql",
+        include_str!("migrations/004_collection.sql"),
+    ),
 ];
 
 const CREATE_MIGRATION_TABLE: &str = "

@@ -170,6 +170,7 @@ pub mod global {
     pub const VIEW_LIBRARY: Binding = Binding(&["!"]);
     pub const VIEW_DECKS: Binding = Binding(&["@"]);
     pub const VIEW_ANALYSIS: Binding = Binding(&["#"]);
+    pub const VIEW_COLLECTION: Binding = Binding(&["$"]);
     pub const UNDO: Binding = Binding(&["u"]);
     pub const REDO: Binding = Binding(&["ctrl+r"]);
 }
@@ -224,6 +225,15 @@ pub mod decks {
     pub const FOCUS_LIST: Binding = Binding(&["h", "left", "ctrl+w h"]);
     pub const FOCUS_PREVIEW: Binding = Binding(&["l", "right", "ctrl+w l"]);
     pub const FOCUS_SWAP: Binding = Binding(&["ctrl+w w", "ctrl+w ctrl+w"]);
+}
+
+pub mod collection {
+    use super::Binding;
+    pub const ADD: Binding = Binding(&["a", "+", "ctrl+a"]);
+    pub const REMOVE: Binding = Binding(&["x", "-", "delete", "backspace", "ctrl+x"]);
+    pub const SHORT_ONLY: Binding = Binding(&["m"]);
+    pub const OWNED_ONLY: Binding = Binding(&["o"]);
+    pub const CLEAR_SEARCH: Binding = Binding(&["esc"]);
 }
 
 pub mod analysis {

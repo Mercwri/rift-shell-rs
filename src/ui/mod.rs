@@ -5,6 +5,7 @@
 mod analysis;
 pub mod app;
 mod cmdline;
+mod collection;
 pub mod commands;
 mod curve;
 mod decks;

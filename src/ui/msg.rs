@@ -76,6 +76,10 @@ pub enum Msg {
     Exported(MsgResult<ExportOutcome>),
     DeckImported(MsgResult<String>),
 
+    // ── Collection ──────────────────────────────────────────────────────
+    /// Every printing, and the copies owned of each by code.
+    CollectionLoaded(MsgResult<(Vec<Card>, HashMap<String, i32>)>),
+
     // ── Analysis ────────────────────────────────────────────────────────
     AnalysisCardsLoaded(MsgResult<HashMap<String, Card>>),
 }

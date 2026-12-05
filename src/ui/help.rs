@@ -56,6 +56,18 @@ const DECKS: Section = (
 
 const ANALYSIS: Section = ("Analysis", &[("d", "draw a sample opening hand")]);
 
+const COLLECTION: Section = (
+    "Collection",
+    &[
+        ("j k gg G", "move"),
+        ("a + C-a", "own one more (4a: four)"),
+        ("x - C-x", "own one fewer"),
+        ("/", "search by name or code"),
+        ("m", "only the open deck's cards to get"),
+        ("o", "only cards owned"),
+    ],
+);
+
 const GLOBAL: Section = (
     "Everywhere",
     &[
@@ -63,7 +75,7 @@ const GLOBAL: Section = (
         ("?", "this help"),
         ("Tab S-Tab", "next / previous view"),
         ("gt gT", "next / previous view"),
-        ("! @ #", "library / decks / analysis"),
+        ("! @ # $", "library / decks / analysis / collection"),
         ("u C-r", "undo / redo a deck change"),
         ("ZZ C-c", "quit"),
     ],
@@ -98,10 +110,11 @@ pub fn render(frame: &mut Frame, area: Rect, view: View) {
         View::Library => LIBRARY,
         View::Decks => DECKS,
         View::Analysis => ANALYSIS,
+        View::Collection => COLLECTION,
     };
     let mut sections = vec![first];
     sections.extend(
-        [LIBRARY, DECKS, ANALYSIS]
+        [LIBRARY, DECKS, ANALYSIS, COLLECTION]
             .into_iter()
             .filter(|s| s.0 != first.0),
     );

@@ -111,6 +111,7 @@ const SPECS: &[Spec] = &[
     spec("library", 3, Arg::None, "", "Go to the card library"),
     spec("decks", 4, Arg::None, "", "Go to the deck list"),
     spec("analysis", 3, Arg::None, "", "Go to the deck analysis"),
+    spec("collection", 4, Arg::None, "", "Go to the card collection"),
     spec("search", 2, Arg::Text, "{text}", "Filter cards by name"),
     spec("nohlsearch", 3, Arg::None, "", "Clear the name search"),
     spec("filter", 2, Arg::None, "", "Open the filter picker"),
@@ -220,6 +221,7 @@ pub enum ViewName {
     Library,
     Decks,
     Analysis,
+    Collection,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -402,6 +404,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "library" => Command::View(ViewName::Library),
         "decks" => Command::View(ViewName::Decks),
         "analysis" => Command::View(ViewName::Analysis),
+        "collection" => Command::View(ViewName::Collection),
         "search" => Command::Search(rest.to_string()),
         "nohlsearch" => Command::NoHlSearch,
         "filter" => Command::Filter,
@@ -731,6 +734,7 @@ mod tests {
             ("lib", "library"),
             ("deck", "decks"),
             ("ana", "analysis"),
+            ("coll", "collection"),
             ("se x", "search"),
             ("noh", "nohlsearch"),
             ("fi", "filter"),

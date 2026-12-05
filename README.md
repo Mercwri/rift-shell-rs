@@ -14,6 +14,7 @@ The interface follows Neovim conventions: a tabline, split windows with winbars,
 - **Sideboard**: `s` adds a card to the sideboard and `S` removes one. A sideboard holds up to 10 main deck cards; they count toward the copy limit and must fit the legend's domains, but aren't part of the deck's size, curve or hands.
 - **Deck rules**: a card that would break a rule (a 4th copy, a second legend, an off-domain card, another champion's signature card, a 13th rune…) isn't added, and the command line says why.
 - **Decks**: create, rename, clone, delete, import (a decklist file or the clipboard) and export (`.txt`, clipboard, or a PNG image).
+- **Collection**: every printing with the copies you own, in one pane; `a`/`x` add and remove copies (`4a` adds four). With a deck open, each card the deck uses shows how many it needs and how many you're short, counted by name so any printing you own counts, and a summary line totals what's left to get; `m` lists just those cards.
 - **Analysis**: energy × type and power × type curves (cards without a power cost in the 0 column), power costs against runes per domain, legality, the legend/champion/signature line-up, and sample opening hands. The PNG export shows the same curves.
 
 ## Deck rules
@@ -81,7 +82,7 @@ Sync copies the whole set of decks one way; it doesn't merge. So nothing is lost
 | `:` | Command line (Tab completes commands and their arguments) |
 | `?` / `F1` | Key help |
 | `Tab` / `Shift-Tab`, `gt` / `gT` | Next / previous view |
-| `!` `@` `#` | Library / Decks / Analysis |
+| `!` `@` `#` `$` | Library / Decks / Analysis / Collection |
 | `u` / `Ctrl-R` | Undo / redo a deck change |
 | `ZZ` / `Ctrl-C` | Quit (decks are saved as you edit) |
 
@@ -131,6 +132,19 @@ With the deck window focused, motions move through the deck and add/remove act o
 |-----|--------|
 | `d` | Draw a sample 4-card opening hand (from the main deck, without the chosen champion) |
 
+### Collection
+
+| Key | Action |
+|-----|--------|
+| `j` `k` `gg` `G` `Ctrl-D` `Ctrl-U` | Move |
+| `a` `+` `Ctrl-A` | Own one more copy (with a count, that many) |
+| `x` `-` `Del` `Backspace` `Ctrl-X` | Own one fewer |
+| `/` / `Esc` | Search by name or code / clear the search |
+| `m` | Only the open deck's cards you're short of |
+| `o` | Only cards you own |
+
+The Deck and Short columns count by card name: owning two standard Fury Runes and one alternate-art covers a deck's three. A deck needs everything it uses: legend, chosen champion, main deck, battlefields, runes and sideboard.
+
 ## Commands
 
 Commands can be abbreviated as in Vim (`:e`, `:w`, `:q`), and Up/Down recall earlier ones that start with what's typed.
@@ -145,7 +159,7 @@ Commands can be abbreviated as in Vim (`:e`, `:w`, `:q`), and Up/Down recall ear
 | `:im[port] [file]` | Import a decklist; with no argument, pick a `.txt` file here or the clipboard |
 | `:exp[ort] [txt\|clip\|png]` | Export the open deck; with no argument, pick a format |
 | `:importc[ards] [path]` | Load card data |
-| `:lib[rary]` / `:deck[s]` / `:ana[lysis]` | Switch view |
+| `:lib[rary]` / `:deck[s]` / `:ana[lysis]` / `:coll[ection]` | Switch view |
 | `:se[arch] {text}` / `:noh[lsearch]` | Search by name / clear the search |
 | `:fi[lter]` / `:nof[ilter]` | Open the filter picker / clear every filter |
 | `:dom[ain] {domain}…` | Cards with any of these domains, e.g. `:domain fury mind` |
@@ -208,7 +222,7 @@ Riot's gallery has errors, which rift-shell works around when the data is loaded
 | `src/stats.rs` | Power and runes by domain, sample hands |
 | `src/ui/app.rs` | The root: views, open deck, undo, tabline, statusline, key chords and counts |
 | `src/ui/cmdline.rs`, `commands.rs` | The command line (editing, history, completion menu) and the ex commands |
-| `src/ui/library/`, `decks/`, `analysis.rs` | The three views |
+| `src/ui/library/`, `decks/`, `analysis.rs`, `collection.rs` | The four views |
 | `src/ui/deckview.rs` | The deck window shared by the library and the deck list |
 | `src/ui/syntax.rs` | Card-text highlighting, icon glyphs and span-aware word wrapping |
 | `src/ui/theme.rs`, `widgets.rs` | Highlight groups (Tokyo Night) and window primitives |

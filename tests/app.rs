@@ -811,3 +811,50 @@ fn deck_preview_scrolls_to_the_sideboard() {
     assert!(!d.status().contains("preview"));
     let _ = std::fs::remove_file(db);
 }
+
+#[test]
+fn collection_tracks_cards_and_what_a_deck_needs() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+
+    // Without a deck: every printing, nothing owned.
+    d.key("$");
+    assert_eq!(d.app.active_view(), View::Collection);
+    let s = d.show("empty collection");
+    assert!(s.contains("Own") && s.contains("0 copies · 0 cards"), "{s}");
+    assert!(d.status().contains("1:1408"), "{}", d.status());
+    d.key("m");
+    assert!(d.cmdline().contains("No deck open"), "{}", d.cmdline());
+
+    // Own 6 Calm Runes, in two printings.
+    d.key("/").typed("Calm Rune").key("enter");
+    d.key("4").key("a").key("j").key("2").key("a");
+    let s = d.show("calm runes owned");
+    assert!(s.contains("6 copies · 1 cards"), "{s}");
+
+    // With the Vex deck open, the deck's columns and a summary appear. It
+    // uses 66 cards (legend, champion, 38 more main deck, 3 battlefields,
+    // 12 runes and 10 sideboard) and the 6 runes, any printing, count.
+    d.ex("import tests/fixtures/vex.txt").ex("e vex").key("$");
+    let s = d.show("collection against the Vex deck");
+    assert!(s.contains("Deck") && s.contains("Short"), "{s}");
+    assert!(s.contains("vex needs 66 cards: own 6, 60 to get"), "{s}");
+    let calm = s.lines().find(|l| l.contains("OGN-042/298")).unwrap();
+    assert!(calm.contains('✓'), "{calm}");
+
+    // m lists only the deck's cards still to get.
+    d.key("esc").key("m");
+    assert!(d.status().contains("short for deck"), "{}", d.status());
+    let s = d.show("short for deck");
+    assert!(!s.contains("Calm Rune") && s.contains("Chaos Rune"), "{s}");
+    assert!(s.contains("-6"), "6 Chaos Runes to get");
+
+    // x takes copies off; the collection is saved as it changes.
+    d.key("m").key("/").typed("Calm Rune").key("enter").key("x");
+    assert!(d.cmdline().contains("Own 3× Calm Rune"), "{}", d.cmdline());
+    let mut d2 = Driver::new(&db);
+    d2.key("$").key("o");
+    let s = d2.show("owned after restart");
+    assert!(s.contains("5 copies · 1 cards"), "{s}");
+    let _ = std::fs::remove_file(db);
+}
