@@ -5,12 +5,15 @@ mod decks;
 mod importer;
 mod migrate;
 mod session;
+mod sync;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::{Context, Result, anyhow};
 use rusqlite::Connection;
+
+pub use sync::{DeckData, DeckRow, EntryRow};
 
 const APP_NAME: &str = "rift-shell";
 

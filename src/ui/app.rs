@@ -157,6 +157,31 @@ impl App {
                 self.load_names(),
                 self.decks.reload(),
             ]),
+            Msg::Synced { result: Err(e), .. } => Cmd::error(format!("Sync failed: {e}")),
+            Msg::Synced {
+                pulled: false,
+                result: Ok((decks, entries)),
+            } => Cmd::echo(format!("Pushed {decks} decks ({entries} entries)")),
+            Msg::Synced {
+                pulled: true,
+                result: Ok((decks, entries)),
+            } => {
+                // The open deck may have changed or gone: drop it and its
+                // undo history, then reopen it from the pulled decks.
+                self.active_deck = None;
+                self.validation = ValidationResult::default();
+                self.undo.clear();
+                self.redo.clear();
+                self.decks.set_active(None);
+                self.library
+                    .set_diagnostics(Default::default(), Problems::default());
+                Cmd::batch([
+                    Cmd::echo(format!("Pulled {decks} decks ({entries} entries)")),
+                    self.library.set_active_deck(None),
+                    self.analysis.set_deck(None),
+                    self.decks.reload_session(),
+                ])
+            }
             Msg::NamesLoaded { tags, champions } => {
                 self.tags = tags;
                 self.champions = champions;
@@ -600,6 +625,44 @@ impl App {
         }
     }
 
+    /// `:push` and `:pull`.
+    fn sync(&self, pull: bool, force: bool) -> Cmd {
+        use crate::sync;
+        let config = match sync::Config::require() {
+            Ok(c) => c,
+            Err(e) => return Cmd::error(format!("Sync failed: {e:#}")),
+        };
+        let store = self.store.clone();
+        let name = config.database_name.clone();
+        Cmd::batch([
+            Cmd::echo(if pull {
+                format!("Pulling decks from \"{name}\"…")
+            } else {
+                format!("Pushing decks to \"{name}\"…")
+            }),
+            Cmd::task(move || {
+                let mut remote = config.remote();
+                let result = if pull {
+                    sync::pull(&store, &mut remote, force, sync::backup_path().as_deref())
+                } else {
+                    sync::push(&store, &mut remote, force)
+                };
+                let result = result.map(|r| (r.decks, r.entries)).map_err(|e| {
+                    let hint = match e.downcast_ref::<sync::Conflict>() {
+                        Some(_) if pull => " (:pull! to overwrite them)",
+                        Some(_) => " (:push! to overwrite it)",
+                        None => "",
+                    };
+                    format!("{}{hint}", err_string(e))
+                });
+                Msg::Synced {
+                    pulled: pull,
+                    result,
+                }
+            }),
+        ])
+    }
+
     fn no_deck() -> Cmd {
         Cmd::error("No deck open: :e {deck} opens one, :new creates one")
     }
@@ -717,6 +780,8 @@ impl App {
                     }),
                 ])
             }
+            Command::Push { force } => self.sync(false, force),
+            Command::Pull { force } => self.sync(true, force),
             Command::View(v) => self.switch_view(match v {
                 ViewName::Library => View::Library,
                 ViewName::Decks => View::Decks,

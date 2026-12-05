@@ -94,6 +94,20 @@ const SPECS: &[Spec] = &[
         "",
         "Fetch the latest card data from Riot's card gallery",
     ),
+    spec(
+        "push",
+        3,
+        Arg::None,
+        "",
+        "Copy the decks to the remote database (! to overwrite its changes)",
+    ),
+    spec(
+        "pull",
+        3,
+        Arg::None,
+        "",
+        "Copy the remote database's decks here (! to overwrite local changes)",
+    ),
     spec("library", 3, Arg::None, "", "Go to the card library"),
     spec("decks", 4, Arg::None, "", "Go to the deck list"),
     spec("analysis", 3, Arg::None, "", "Go to the deck analysis"),
@@ -224,6 +238,14 @@ pub enum Command {
     Export(Option<ExportKind>),
     ImportCards(String),
     UpdateCards,
+    /// `:push`; `force` (`:push!`) overwrites another machine's push.
+    Push {
+        force: bool,
+    },
+    /// `:pull`; `force` (`:pull!`) overwrites local changes.
+    Pull {
+        force: bool,
+    },
     View(ViewName),
     Search(String),
     NoHlSearch,
@@ -334,7 +356,15 @@ pub fn parse(line: &str) -> Result<Command, String> {
     if word.is_empty() {
         return Err(String::new());
     }
+    // A `!` after the name, as in `:pull!` (`:q!` is an alias).
+    let (word, bang) = match word.strip_suffix('!') {
+        Some(w) if !ALIASES.iter().any(|(a, _)| *a == word) => (w, true),
+        _ => (word, false),
+    };
     let spec = find_spec(word).ok_or_else(|| format!("Not a command: {word}"))?;
+    if bang && !matches!(spec.name, "push" | "pull") {
+        return Err(format!("No ! allowed: {}", spec.name));
+    }
     let need = |what: &str| -> Result<String, String> {
         if rest.is_empty() {
             Err(format!("Argument required: {what}"))
@@ -367,6 +397,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
         }),
         "importcards" => Command::ImportCards(rest.to_string()),
         "updatecards" => Command::UpdateCards,
+        "push" => Command::Push { force: bang },
+        "pull" => Command::Pull { force: bang },
         "library" => Command::View(ViewName::Library),
         "decks" => Command::View(ViewName::Decks),
         "analysis" => Command::View(ViewName::Analysis),
@@ -677,6 +709,15 @@ mod tests {
     }
 
     #[test]
+    fn bang_forces_a_sync() {
+        assert_eq!(parse("push"), Ok(Command::Push { force: false }));
+        assert_eq!(parse("push!"), Ok(Command::Push { force: true }));
+        assert_eq!(parse("pul!"), Ok(Command::Pull { force: true }));
+        assert_eq!(parse("q!"), Ok(Command::Quit));
+        assert!(parse("edit! x").is_err());
+    }
+
+    #[test]
     fn documented_short_forms_parse() {
         for (short, full) in [
             ("ren x", "rename"),
@@ -685,6 +726,8 @@ mod tests {
             ("exp", "export"),
             ("importc", "importcards"),
             ("updatec", "updatecards"),
+            ("pus", "push"),
+            ("pul!", "pull"),
             ("lib", "library"),
             ("deck", "decks"),
             ("ana", "analysis"),

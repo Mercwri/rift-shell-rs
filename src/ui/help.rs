@@ -89,6 +89,7 @@ const COMMANDS: Section = (
         (":champion Jinx", "a champion's cards"),
         (":importcards", "load the card data"),
         (":updatecards", "fetch the latest from Riot"),
+        (":push / :pull", "sync decks with Cloudflare D1"),
     ],
 );
 

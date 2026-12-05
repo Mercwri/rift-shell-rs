@@ -4,4 +4,5 @@ pub mod gallery;
 pub mod models;
 pub mod stats;
 pub mod store;
+pub mod sync;
 pub mod ui;

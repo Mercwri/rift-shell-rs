@@ -47,6 +47,29 @@ To pick up new cards and errata, `:updatecards` fetches the latest card data fro
 
 The database lives in the user data directory: `~/.local/share/rift-shell/` on Linux, `~/Library/Application Support/rift-shell/` on macOS, `%APPDATA%\rift-shell\` on Windows. Card art is downloaded from the URL in the card data as it's first shown, and cached in its `images/` folder.
 
+## Syncing decks with Cloudflare D1
+
+Decks can be kept in a [Cloudflare D1](https://developers.cloudflare.com/d1/) database and moved between machines. Only decks are synced. Cards come from the card data (`:importcards` on a new machine), and the session (the open deck, the last card file) stays with each machine.
+
+1. Create the database, e.g. `rift-shell`, in the Cloudflare dashboard (Storage & Databases › D1) or with `wrangler d1 create rift-shell`.
+2. Create an API token at <https://dash.cloudflare.com/profile/api-tokens> with the **Account › D1 › Edit** permission.
+3. Run `rift-shell sync login` and paste the token (it isn't echoed). It finds the account and the database (`--database NAME` for another name, `--account ID` when the token reaches several accounts), runs a test query, and saves the connection to `sync.json` in the data directory, readable only by you. If `CLOUDFLARE_API_TOKEN` is set, it's used instead and not saved. `rift-shell sync logout` forgets it.
+
+Then:
+
+| Shell | In the app | |
+|-------|------------|---|
+| `rift-shell sync push` | `:push` | Make the database a copy of the local decks |
+| `rift-shell sync pull` | `:pull` | Make the local decks a copy of the database's |
+| `rift-shell sync status` | | What's connected, and who's ahead |
+
+Sync copies the whole set of decks one way; it doesn't merge. So nothing is lost by accident, each machine remembers which push it last synced with and what its decks looked like then:
+
+- A push is refused if another machine has pushed since: pull first.
+- A pull is refused if the local decks have changed since the last sync (or there are decks here that were never synced): push first.
+
+`--force` (or `:push!` / `:pull!`) overrides the check. A pull also backs up the whole local database to `rift-shell.pre-pull.db` in the data directory before replacing the decks. A push goes in a single D1 batch request, which D1 runs as one transaction.
+
 ## Keys
 
 `?` shows these in the app. A count before a motion repeats it (`5j`, `12G`), and before `a`/`x` adds or removes that many copies.
@@ -181,6 +204,7 @@ Riot's gallery has errors, which rift-shell works around when the data is loaded
 | `src/gallery.rs` | Fetching the card data from Riot's card gallery |
 | `src/models/` | Cards, the card data snapshot and its corrections, decks, filters, and the deck rules |
 | `src/store/` | SQLite store (`rusqlite`), embedded migrations, card data importer |
+| `src/sync.rs` | Syncing decks with Cloudflare D1 over its REST API |
 | `src/stats.rs` | Power and runes by domain, sample hands |
 | `src/ui/app.rs` | The root: views, open deck, undo, tabline, statusline, key chords and counts |
 | `src/ui/cmdline.rs`, `commands.rs` | The command line (editing, history, completion menu) and the ex commands |

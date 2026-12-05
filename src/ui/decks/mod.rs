@@ -94,6 +94,12 @@ impl Model {
         self.load_decks(false)
     }
 
+    /// Reloads the decks and reopens the session's active deck, if it
+    /// still exists.
+    pub fn reload_session(&self) -> Cmd {
+        self.load_decks(true)
+    }
+
     pub fn set_active(&mut self, id: Option<String>) {
         self.active_id = id;
     }

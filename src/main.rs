@@ -13,6 +13,7 @@ use ratatui::DefaultTerminal;
 use rift_shell::gallery;
 use rift_shell::models::{CARDS_PATH, Snapshot};
 use rift_shell::store::{self, SharedStore, Store};
+use rift_shell::sync::{self, Config};
 use rift_shell::ui::{App, Cmd, Key, Msg};
 
 /// `rift-shell update-cards`: fetches the card data and writes it to
@@ -61,7 +62,168 @@ const QUIT_GRACE: Duration = Duration::from_secs(2);
 const USAGE: &str = "\
 usage: rift-shell                     open the deck builder
        rift-shell update-cards [file] fetch the card data from Riot's card
-                                      gallery into file (default data/cards.json)";
+                                      gallery into file (default data/cards.json)
+       rift-shell sync login [--account ID] [--database NAME]
+                                      connect to a Cloudflare D1 database
+                                      (default name: rift-shell)
+       rift-shell sync push [--force] copy the local decks to the database
+       rift-shell sync pull [--force] copy the database's decks here
+       rift-shell sync status         show what's connected and in sync
+       rift-shell sync logout         forget the database and the API token";
+
+/// `rift-shell sync …`.
+fn sync_cli(args: &[&str]) -> ! {
+    let result = match args {
+        ["login", rest @ ..] => sync_login(rest),
+        ["logout"] => Config::remove().map(|had| {
+            eprintln!(
+                "{}",
+                if had {
+                    "Logged out; the API token is forgotten"
+                } else {
+                    "Not logged in"
+                }
+            );
+        }),
+        ["push"] => sync_transfer(true, false),
+        ["push", "--force" | "-f"] => sync_transfer(true, true),
+        ["pull"] => sync_transfer(false, false),
+        ["pull", "--force" | "-f"] => sync_transfer(false, true),
+        ["status"] => sync_status(),
+        _ => {
+            eprintln!("{USAGE}");
+            std::process::exit(2);
+        }
+    };
+    match result {
+        Ok(()) => std::process::exit(0),
+        Err(e) => {
+            let hint = if e.downcast_ref::<sync::Conflict>().is_some() {
+                " (or --force to overwrite)"
+            } else {
+                ""
+            };
+            eprintln!("sync failed: {e:#}{hint}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn sync_login(args: &[&str]) -> anyhow::Result<()> {
+    let mut account = std::env::var(sync::ACCOUNT_ENV)
+        .ok()
+        .filter(|a| !a.is_empty());
+    let mut database = sync::DEFAULT_DATABASE.to_string();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let mut value = |name: &str| {
+            it.next()
+                .map(|v| v.to_string())
+                .ok_or_else(|| anyhow::anyhow!("{name} needs a value"))
+        };
+        match *arg {
+            "--account" => account = Some(value("--account")?),
+            "--database" => database = value("--database")?,
+            other => anyhow::bail!("unknown option {other}"),
+        }
+    }
+    let (token, from_env) = match std::env::var(sync::TOKEN_ENV) {
+        Ok(t) if !t.trim().is_empty() => (t.trim().to_string(), true),
+        _ => {
+            eprintln!(
+                "Create an API token at https://dash.cloudflare.com/profile/api-tokens\n\
+                 with the Account › D1 › Edit permission."
+            );
+            (sync::read_secret("API token: ")?, false)
+        }
+    };
+    if token.is_empty() {
+        anyhow::bail!("no API token given");
+    }
+    eprintln!("Looking for the D1 database \"{database}\"…");
+    let mut config = sync::login(&token, account.as_deref(), &database)?;
+    if from_env {
+        // Keep reading it from the environment rather than saving it.
+        config.api_token.clear();
+    }
+    let path = config.save()?;
+    eprintln!(
+        "Connected to \"{}\" ({}) in account {}",
+        config.database_name, config.database_id, config.account_id
+    );
+    if from_env {
+        eprintln!(
+            "Saved to {}; the token stays in {}",
+            path.display(),
+            sync::TOKEN_ENV
+        );
+    } else {
+        eprintln!("Saved to {} (readable only by you)", path.display());
+    }
+    Ok(())
+}
+
+fn sync_transfer(push: bool, force: bool) -> anyhow::Result<()> {
+    let config = Config::require()?;
+    let store = SharedStore::new(Store::new()?);
+    let mut remote = config.remote();
+    if push {
+        let r = sync::push(&store, &mut remote, force)?;
+        eprintln!(
+            "Pushed {} decks ({} entries) to \"{}\"",
+            r.decks, r.entries, config.database_name
+        );
+    } else {
+        let backup = sync::backup_path();
+        let r = sync::pull(&store, &mut remote, force, backup.as_deref())?;
+        eprintln!(
+            "Pulled {} decks ({} entries) from \"{}\"",
+            r.decks, r.entries, config.database_name
+        );
+        if let Some(b) = backup {
+            eprintln!("The previous database is backed up at {}", b.display());
+        }
+    }
+    Ok(())
+}
+
+fn sync_status() -> anyhow::Result<()> {
+    let Some(config) = Config::load()? else {
+        println!("Not logged in: run `rift-shell sync login`");
+        return Ok(());
+    };
+    println!(
+        "Database: \"{}\" ({}) in account {}",
+        config.database_name, config.database_id, config.account_id
+    );
+    let store = SharedStore::new(Store::new()?);
+    let local = store.lock().deck_data()?.decks.len();
+    let synced = sync::synced_version(&store)?;
+    let changed = sync::local_changed(&store)?;
+    match sync::remote_state(&mut config.remote())? {
+        None => println!("Remote:   nothing pushed yet"),
+        Some(r) => {
+            let behind = if synced.is_empty() {
+                "never synced here"
+            } else if r.version == synced {
+                "up to date"
+            } else {
+                "another machine pushed since; pull to catch up"
+            };
+            println!(
+                "Remote:   {} decks, pushed {} ({behind})",
+                r.decks, r.pushed_at
+            );
+        }
+    }
+    let state = match changed {
+        None => "never synced",
+        Some(true) => "changed since the last sync",
+        Some(false) => "unchanged since the last sync",
+    };
+    println!("Local:    {local} decks, {state}");
+    Ok(())
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -74,6 +236,7 @@ fn main() {
         [] => {}
         ["update-cards"] => update_cards(Path::new(CARDS_PATH)),
         ["update-cards", file] => update_cards(Path::new(file)),
+        ["sync", rest @ ..] => sync_cli(rest),
         ["-h" | "--help" | "help"] => {
             println!("{USAGE}");
             return;
