@@ -1,16 +1,17 @@
-//! Syncing the decks and collection with a Cloudflare D1 database, over
-//! Cloudflare's REST API.
+//! Syncing the decks, collection and storage boxes with a Cloudflare D1
+//! database, over Cloudflare's REST API.
 //!
 //! Sync mirrors whole states: `push` makes the remote a copy of the local
-//! decks and collection, `pull` makes the local ones a copy of the remote.
+//! data (decks, collection and boxes), `pull` makes the local data a copy
+//! of the remote.
 //! Each machine remembers (in its session table) the remote version it last
 //! synced with and a fingerprint of its data at that moment, so neither
 //! direction silently overwrites work: a push fails if another machine
 //! pushed since, and a pull fails if the local data changed since. `force`
 //! overrides both, and a pull always backs up the local database first.
 //!
-//! Only decks and the collection travel. Cards are re-imported from the
-//! card data, and the session is this machine's UI state.
+//! Only decks, the collection and boxes travel. Cards are re-imported from
+//! the card data, and the session is this machine's UI state.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -21,7 +22,7 @@ use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::store::{self, DeckRow, EntryRow, OwnedRow, SharedStore, SyncData};
+use crate::store::{self, BoxCardRow, BoxRow, DeckRow, EntryRow, OwnedRow, SharedStore, SyncData};
 
 /// The D1 database `login` looks for when none is named.
 pub const DEFAULT_DATABASE: &str = "rift-shell";
@@ -425,7 +426,7 @@ pub fn read_secret(prompt: &str) -> Result<String> {
 pub enum Conflict {
     /// Another machine pushed since this one last synced.
     RemoteChanged { pushed_at: String },
-    /// The local decks or collection changed since the last sync.
+    /// The local decks, collection or boxes changed since the last sync.
     LocalChanged,
 }
 
@@ -438,7 +439,7 @@ impl std::fmt::Display for Conflict {
             ),
             Conflict::LocalChanged => write!(
                 f,
-                "the local decks or collection changed since the last sync; push them first"
+                "the local decks, collection or boxes changed since the last sync; push them first"
             ),
         }
     }
@@ -453,14 +454,15 @@ pub struct Report {
     pub entries: usize,
     /// Printings in the collection.
     pub owned: usize,
+    pub boxes: usize,
 }
 
 impl std::fmt::Display for Report {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{} decks ({} entries) and {} owned printings",
-            self.decks, self.entries, self.owned
+            "{} decks ({} entries), {} owned printings and {} boxes",
+            self.decks, self.entries, self.owned, self.boxes
         )
     }
 }
@@ -471,6 +473,7 @@ impl Report {
             decks: data.decks.len(),
             entries: data.entries.len(),
             owned: data.collection.len(),
+            boxes: data.boxes.len(),
         }
     }
 }
@@ -484,6 +487,9 @@ pub struct RemoteState {
     /// Printings in the collection; `None` when the last push came from a
     /// version of rift-shell that didn't sync the collection.
     pub owned: Option<usize>,
+    /// Storage boxes; `None` when the last push came from a version that
+    /// didn't sync them.
+    pub boxes: Option<usize>,
 }
 
 const SCHEMA: &[&str] = &[
@@ -507,6 +513,18 @@ const SCHEMA: &[&str] = &[
         card_code TEXT PRIMARY KEY,
         quantity  INTEGER NOT NULL
     )",
+    "CREATE TABLE IF NOT EXISTS boxes (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        deck_id    TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+    )",
+    "CREATE TABLE IF NOT EXISTS box_cards (
+        box_id    TEXT NOT NULL,
+        card_code TEXT NOT NULL,
+        quantity  INTEGER NOT NULL,
+        PRIMARY KEY (box_id, card_code)
+    )",
     "CREATE TABLE IF NOT EXISTS sync_meta (
         key   TEXT PRIMARY KEY,
         value TEXT NOT NULL
@@ -517,7 +535,7 @@ const SCHEMA: &[&str] = &[
 pub fn remote_state(remote: &mut dyn Remote) -> Result<Option<RemoteState>> {
     let tables = remote.batch(&[Stmt::new(
         "SELECT name FROM sqlite_master
-         WHERE type = 'table' AND name IN ('sync_meta', 'collection')",
+         WHERE type = 'table' AND name IN ('sync_meta', 'collection', 'boxes')",
     )])?;
     let has = |name: &str| {
         tables.first().is_some_and(|t| {
@@ -528,14 +546,18 @@ pub fn remote_state(remote: &mut dyn Remote) -> Result<Option<RemoteState>> {
     if !has("sync_meta") {
         return Ok(None);
     }
-    let has_collection = has("collection");
     let mut stmts = vec![
         Stmt::new("SELECT key, value FROM sync_meta"),
         Stmt::new("SELECT COUNT(*) AS n FROM decks"),
     ];
-    if has_collection {
-        stmts.push(Stmt::new("SELECT COUNT(*) AS n FROM collection"));
-    }
+    // Tables a remote pushed by an older version lacks.
+    let mut optional = |table: &str| {
+        has(table).then(|| {
+            stmts.push(Stmt::new(format!("SELECT COUNT(*) AS n FROM {table}")));
+            stmts.len() - 1
+        })
+    };
+    let (collection_at, boxes_at) = (optional("collection"), optional("boxes"));
     let rows = remote.batch(&stmts)?;
     let count = |i: usize| -> Result<usize> {
         Ok(rows[i]
@@ -558,15 +580,12 @@ pub fn remote_state(remote: &mut dyn Remote) -> Result<Option<RemoteState>> {
         version,
         pushed_at: meta("pushed_at").unwrap_or_default(),
         decks: count(1)?,
-        owned: if has_collection {
-            Some(count(2)?)
-        } else {
-            None
-        },
+        owned: collection_at.map(count).transpose()?,
+        boxes: boxes_at.map(count).transpose()?,
     }))
 }
 
-/// Makes the remote a copy of the local decks and collection.
+/// Makes the remote a copy of the local decks, collection and boxes.
 pub fn push(store: &SharedStore, remote: &mut dyn Remote, force: bool) -> Result<Report> {
     let (data, synced) = {
         let store = store.lock();
@@ -585,6 +604,8 @@ pub fn push(store: &SharedStore, remote: &mut dyn Remote, force: bool) -> Result
     let version = uuid::Uuid::new_v4().to_string();
     let pushed_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
     let mut stmts: Vec<Stmt> = SCHEMA.iter().map(|s| Stmt::new(*s)).collect();
+    stmts.push(Stmt::new("DELETE FROM box_cards"));
+    stmts.push(Stmt::new("DELETE FROM boxes"));
     stmts.push(Stmt::new("DELETE FROM collection"));
     stmts.push(Stmt::new("DELETE FROM deck_entries"));
     stmts.push(Stmt::new("DELETE FROM decks"));
@@ -619,6 +640,27 @@ pub fn push(store: &SharedStore, remote: &mut dyn Remote, force: bool) -> Result
             .iter()
             .map(|o| vec![o.card_code.clone(), o.quantity.to_string()]),
     ));
+    stmts.extend(inserts(
+        "boxes (id, name, deck_id, created_at)",
+        data.boxes.iter().map(|b| {
+            vec![
+                b.id.clone(),
+                b.name.clone(),
+                b.deck_id.clone(),
+                b.created_at.clone(),
+            ]
+        }),
+    ));
+    stmts.extend(inserts(
+        "box_cards (box_id, card_code, quantity)",
+        data.box_cards.iter().map(|c| {
+            vec![
+                c.box_id.clone(),
+                c.card_code.clone(),
+                c.quantity.to_string(),
+            ]
+        }),
+    ));
     stmts.push(Stmt {
         sql:
             "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('version', ?), ('pushed_at', ?)"
@@ -627,7 +669,7 @@ pub fn push(store: &SharedStore, remote: &mut dyn Remote, force: bool) -> Result
     });
     remote
         .batch(&stmts)
-        .context("push the decks and collection")?;
+        .context("push the decks, collection and boxes")?;
 
     let store = store.lock();
     store.set_session_value(VERSION_KEY, &version)?;
@@ -635,9 +677,10 @@ pub fn push(store: &SharedStore, remote: &mut dyn Remote, force: bool) -> Result
     Ok(Report::of(&data))
 }
 
-/// Makes the local decks and collection a copy of the remote, after backing
-/// up the local database to `backup` (if given). A remote pushed before the
-/// collection was synced has none, so the local collection is emptied.
+/// Makes the local decks, collection and boxes a copy of the remote, after
+/// backing up the local database to `backup` (if given). A remote pushed
+/// before the collection or boxes were synced has none, so the local ones
+/// are emptied.
 pub fn pull(
     store: &SharedStore,
     remote: &mut dyn Remote,
@@ -669,14 +712,25 @@ pub fn pull(
              ORDER BY deck_id, board, sort_order, card_code",
         ),
     ];
-    if state.owned.is_some() {
+    let collection_at = state.owned.is_some().then(|| {
         stmts.push(Stmt::new(
             "SELECT card_code, quantity FROM collection ORDER BY card_code",
         ));
-    }
+        stmts.len() - 1
+    });
+    let boxes_at = state.boxes.is_some().then(|| {
+        stmts.push(Stmt::new(
+            "SELECT id, name, deck_id, created_at FROM boxes ORDER BY id",
+        ));
+        stmts.push(Stmt::new(
+            "SELECT box_id, card_code, quantity FROM box_cards ORDER BY box_id, card_code",
+        ));
+        stmts.len() - 2
+    });
     let rows = remote
         .batch(&stmts)
-        .context("pull the decks and collection")?;
+        .context("pull the decks, collection and boxes")?;
+    let rows_at = |i: Option<usize>| i.map_or(&[][..], |i| rows[i].as_slice());
     let decks = rows[0]
         .iter()
         .map(|r| {
@@ -702,12 +756,31 @@ pub fn pull(
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    let collection = rows
-        .get(2)
-        .into_iter()
-        .flatten()
+    let collection = rows_at(collection_at)
+        .iter()
         .map(|r| {
             Ok(OwnedRow {
+                card_code: text(r, "card_code")?,
+                quantity: int(r, "quantity")?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let boxes = rows_at(boxes_at)
+        .iter()
+        .map(|r| {
+            Ok(BoxRow {
+                id: text(r, "id")?,
+                name: text(r, "name")?,
+                deck_id: text(r, "deck_id")?,
+                created_at: text(r, "created_at")?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let box_cards = rows_at(boxes_at.map(|i| i + 1))
+        .iter()
+        .map(|r| {
+            Ok(BoxCardRow {
+                box_id: text(r, "box_id")?,
                 card_code: text(r, "card_code")?,
                 quantity: int(r, "quantity")?,
             })
@@ -717,6 +790,8 @@ pub fn pull(
         decks,
         entries,
         collection,
+        boxes,
+        box_cards,
     };
 
     let mut store = store.lock();
@@ -729,7 +804,7 @@ pub fn pull(
     Ok(Report::of(&data))
 }
 
-/// Whether the local decks or collection changed since the last sync;
+/// Whether the local decks, collection or boxes changed since the last sync;
 /// `None` if this machine never synced.
 pub fn local_changed(store: &SharedStore) -> Result<Option<bool>> {
     let store = store.lock();
@@ -870,27 +945,42 @@ mod tests {
     #[test]
     fn push_then_pull_copies_every_deck() {
         let a = store();
-        deck(&a, "Jinx", &[("OGN-030/298", 3), ("OGN-007/298", 6)]);
+        let jinx = deck(&a, "Jinx", &[("OGN-030/298", 3), ("OGN-007/298", 6)]);
         let many: Vec<(String, i32)> = (0..45).map(|i| (format!("X-{i:03}"), 1)).collect();
         let many: Vec<(&str, i32)> = many.iter().map(|(c, q)| (c.as_str(), *q)).collect();
         deck(&a, "Big", &many);
         a.lock().set_owned("OGN-030/298", 2).unwrap();
         a.lock().set_owned("OGN-007/298", 12).unwrap();
+        let jinx_box = {
+            let mut store = a.lock();
+            let b = store.create_box("Jinx box").unwrap();
+            store.link_box(&b.id, &jinx.id).unwrap();
+            store.set_boxed(&b.id, "OGN-007/298", 5).unwrap();
+            store.create_box("Empty").unwrap();
+            b
+        };
 
         let mut remote = Fake::new();
         assert_eq!(remote_state(&mut remote).unwrap(), None);
         let pushed = push(&a, &mut remote, false).unwrap();
         assert_eq!(pushed.decks, 2);
         assert_eq!(pushed.entries, 2 + 1 + 45 + 1);
-        assert_eq!(pushed.owned, 2);
+        assert_eq!((pushed.owned, pushed.boxes), (2, 2));
 
         let b = store();
         let pulled = pull(&b, &mut remote, false, None).unwrap();
         assert_eq!(pulled, pushed);
         assert_eq!(b.lock().sync_data().unwrap(), a.lock().sync_data().unwrap());
         let state = remote_state(&mut remote).unwrap().unwrap();
-        assert_eq!((state.decks, state.owned), (2, Some(2)));
+        assert_eq!(
+            (state.decks, state.owned, state.boxes),
+            (2, Some(2), Some(2))
+        );
         assert_eq!(b.lock().get_collection().unwrap()["OGN-007/298"], 12);
+        let boxes = b.lock().list_boxes().unwrap();
+        let pulled_box = boxes.iter().find(|x| x.id == jinx_box.id).unwrap();
+        assert_eq!(pulled_box.deck_id, jinx.id);
+        assert_eq!(pulled_box.count("OGN-007/298"), 5);
     }
 
     #[test]
@@ -918,6 +1008,13 @@ mod tests {
         let c = store();
         c.lock().set_owned("OGN-002/298", 1).unwrap();
         assert!(pull(&c, &mut remote, false, None).is_err());
+
+        // Nor over boxes, or what's in them.
+        let b_box = b.lock().create_box("Binder").unwrap();
+        assert_eq!(local_changed(&b).unwrap(), Some(true));
+        push(&b, &mut remote, false).unwrap();
+        b.lock().set_boxed(&b_box.id, "OGN-001/298", 1).unwrap();
+        assert!(pull(&b, &mut remote, false, None).is_err());
     }
 
     #[test]
@@ -956,17 +1053,23 @@ mod tests {
         let mut remote = Fake::new();
         deck(&a, "A", &[("OGN-001/298", 1)]);
         push(&a, &mut remote, false).unwrap();
-        // As an older rift-shell left it: no collection table.
-        remote.conn.execute("DROP TABLE collection", []).unwrap();
-        assert_eq!(remote_state(&mut remote).unwrap().unwrap().owned, None);
+        // As an older rift-shell left it: no collection or box tables.
+        remote
+            .conn
+            .execute_batch("DROP TABLE collection; DROP TABLE boxes; DROP TABLE box_cards")
+            .unwrap();
+        let state = remote_state(&mut remote).unwrap().unwrap();
+        assert_eq!((state.owned, state.boxes), (None, None));
 
         let b = store();
         let pulled = pull(&b, &mut remote, false, None).unwrap();
-        assert_eq!((pulled.decks, pulled.owned), (1, 0));
-        // Pushing again brings the table back.
+        assert_eq!((pulled.decks, pulled.owned, pulled.boxes), (1, 0, 0));
+        // Pushing again brings the tables back.
         b.lock().set_owned("OGN-001/298", 1).unwrap();
+        b.lock().create_box("Binder").unwrap();
         push(&b, &mut remote, false).unwrap();
-        assert_eq!(remote_state(&mut remote).unwrap().unwrap().owned, Some(1));
+        let state = remote_state(&mut remote).unwrap().unwrap();
+        assert_eq!((state.owned, state.boxes), (Some(1), Some(1)));
     }
 
     #[test]

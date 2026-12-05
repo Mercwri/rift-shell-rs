@@ -14,7 +14,8 @@ The interface follows Neovim conventions: a tabline, split windows with winbars,
 - **Sideboard**: `s` adds a card to the sideboard and `S` removes one. A sideboard holds up to 10 main deck cards; they count toward the copy limit and must fit the legend's domains, but aren't part of the deck's size, curve or hands.
 - **Deck rules**: a card that would break a rule (a 4th copy, a second legend, an off-domain card, another champion's signature card, a 13th rune…) isn't added, and the command line says why.
 - **Decks**: create, rename, clone, delete, import (a decklist file or the clipboard) and export (`.txt`, clipboard, or a PNG image).
-- **Collection**: every printing with the copies you own, in one pane; `a`/`x` add and remove copies (`4a` adds four). With a deck open, each card the deck uses shows how many it needs and how many you're short, counted by name so any printing you own counts, and a summary line totals what's left to get; `m` lists just those cards.
+- **Collection**: every printing with the copies you own, in one pane; `a`/`x` add and remove copies (`4a` adds four). With a deck open, each card the deck uses shows how many it needs and how many you're short, counted by name so any printing you own counts, and a summary line totals what's left to get; `m` lists just those cards. `f` narrows it with the library's filter picker, and quick entry (`i`) takes collector numbers as printed (`42`, `42a`, `300*`, `42x3`), so going through a set is a matter of typing numbers.
+- **Assignments**: storage boxes (deck boxes, binders, any container) that track where your copies physically are. Boxes hold only copies you own and haven't put in another box, with no limit on size; an empty box is fine. A box can be linked to the deck it holds, then shows what the deck still needs from it, and `F` fills it from your free copies.
 - **Analysis**: energy × type and power × type curves (cards without a power cost in the 0 column), power costs against runes per domain, legality, the legend/champion/signature line-up, and sample opening hands. The PNG export shows the same curves.
 
 ## Deck rules
@@ -48,9 +49,9 @@ To pick up new cards and errata, `:updatecards` fetches the latest card data fro
 
 The database lives in the user data directory: `~/.local/share/rift-shell/` on Linux, `~/Library/Application Support/rift-shell/` on macOS, `%APPDATA%\rift-shell\` on Windows. Card art is downloaded from the URL in the card data as it's first shown, and cached in its `images/` folder.
 
-## Syncing decks and the collection with Cloudflare D1
+## Syncing with Cloudflare D1
 
-Decks can be kept in a [Cloudflare D1](https://developers.cloudflare.com/d1/) database and moved between machines, along with the collection (how many of each printing you own). Only decks and the collection are synced. Cards come from the card data (`:importcards` on a new machine), and the session (the open deck, the last card file) stays with each machine.
+Decks can be kept in a [Cloudflare D1](https://developers.cloudflare.com/d1/) database and moved between machines, along with the collection (how many of each printing you own) and the storage boxes. Only these are synced. Cards come from the card data (`:importcards` on a new machine), and the session (the open deck, the last card file) stays with each machine.
 
 1. Create the database, e.g. `rift-shell`, in the Cloudflare dashboard (Storage & Databases › D1) or with `wrangler d1 create rift-shell`.
 2. Create an API token at <https://dash.cloudflare.com/profile/api-tokens> with the **Account › D1 › Edit** permission.
@@ -60,16 +61,16 @@ Then:
 
 | Shell | In the app | |
 |-------|------------|---|
-| `rift-shell sync push` | `:push` | Make the database a copy of the local decks and collection |
-| `rift-shell sync pull` | `:pull` | Make the local decks and collection a copy of the database's |
+| `rift-shell sync push` | `:push` | Make the database a copy of the local decks, collection and boxes |
+| `rift-shell sync pull` | `:pull` | Make the local decks, collection and boxes a copy of the database's |
 | `rift-shell sync status` | | What's connected, and who's ahead |
 
-Sync copies the whole set of decks and the collection one way; it doesn't merge. So nothing is lost by accident, each machine remembers which push it last synced with and what its decks and collection looked like then:
+Sync copies the whole set of decks, collection and boxes one way; it doesn't merge. So nothing is lost by accident, each machine remembers which push it last synced with and what they looked like then:
 
 - A push is refused if another machine has pushed since: pull first.
-- A pull is refused if the local decks or collection have changed since the last sync (or there are decks or owned cards here that were never synced): push first.
+- A pull is refused if the local decks, collection or boxes have changed since the last sync (or there are any here that were never synced): push first.
 
-`--force` (or `:push!` / `:pull!`) overrides the check. A pull also backs up the whole local database to `rift-shell.pre-pull.db` in the data directory before replacing the decks and collection. A push goes in a single D1 batch request, which D1 runs as one transaction. A database last pushed by a version of rift-shell that didn't sync the collection has none, so pulling from it empties the local collection; the check above stops that unless the collection is unchanged since the last sync.
+`--force` (or `:push!` / `:pull!`) overrides the check. A pull also backs up the whole local database to `rift-shell.pre-pull.db` in the data directory before replacing them. A push goes in a single D1 batch request, which D1 runs as one transaction. A database last pushed by a version of rift-shell that didn't sync the collection or boxes has none, so pulling from it empties the local ones; the check above stops that unless they're unchanged since the last sync.
 
 ## Keys
 
@@ -82,7 +83,7 @@ Sync copies the whole set of decks and the collection one way; it doesn't merge.
 | `:` | Command line (Tab completes commands and their arguments) |
 | `?` / `F1` | Key help |
 | `Tab` / `Shift-Tab`, `gt` / `gT` | Next / previous view |
-| `!` `@` `#` `$` | Library / Decks / Analysis / Collection |
+| `!` `@` `#` `$` `%` | Library / Decks / Analysis / Collection / Assignments |
 | `u` / `Ctrl-R` | Undo / redo a deck change |
 | `ZZ` / `Ctrl-C` | Quit (decks are saved as you edit) |
 
@@ -140,10 +141,34 @@ With the deck window focused, motions move through the deck and add/remove act o
 | `a` `+` `Ctrl-A` | Own one more copy (with a count, that many) |
 | `x` `-` `Del` `Backspace` `Ctrl-X` | Own one fewer |
 | `/` / `Esc` | Search by name or code / clear the search |
+| `f` / `C` | Filter picker (domain, type, rarity, set) / clear it |
+| `i` | Quick entry by collector number |
 | `m` | Only the open deck's cards you're short of |
 | `o` | Only cards you own |
 
-The Deck and Short columns count by card name: owning two standard Fury Runes and one alternate-art covers a deck's three. A deck needs everything it uses: legend, chosen champion, main deck, battlefields, runes and sideboard.
+The Deck and Short columns count by card name: owning two standard Fury Runes and one alternate-art covers a deck's three. A deck needs everything it uses: legend, chosen champion, main deck, battlefields, runes and sideboard. The Box column counts copies in storage boxes; owned can't go below it.
+
+**Quick entry** (`i`) asks for collector numbers as printed on the cards, in the set the filter picker chose (or any set, if a number is only in one): `42`, `42a`, `300*`, `R01`. `x3` after one adds three copies, a leading `-` removes them, and `SFD-42` names another set. Several can go on one line, separated by spaces. The prompt shows what the last line did and stays open for the next; Enter on an empty line ends it. A line with a mistake changes nothing and comes back to fix.
+
+### Assignments
+
+The box list is on the left, with an Unassigned row for copies in no box; the selected box's cards are on the right, with how many are in it (Box), in no box (Free) and owned (Own).
+
+| Key | Action |
+|-----|--------|
+| `h` `l` `Enter` `Ctrl-W w` | Focus the box list / the cards |
+| `j` `k` `gg` `G` | Move |
+| `n` / `r` | New box / rename the box |
+| `D` (`x` in the box list) | Delete the box; its cards become unassigned |
+| `L` | Link the box to the deck it holds (`:link {deck}`; `:unlink` to undo) |
+| `F` | Fill the box from its deck, with free copies of any printing |
+| `a` `+` `Ctrl-A` | Put a copy in the box (with a count, that many) |
+| `x` `-` `Del` `Ctrl-X` | Take a copy out of the box |
+| `o` | Every card you own, to pick from / just the box's |
+| `m` | Only the deck's cards the box is still missing |
+| `/` `f` `C` `Esc` | Search / filter picker / clear filters / clear the search |
+
+A box holds only free copies: every box together never holds more of a printing than the collection owns. To move cards between boxes, take them out of one and put them in the other.
 
 ## Commands
 
@@ -159,9 +184,10 @@ Commands can be abbreviated as in Vim (`:e`, `:w`, `:q`), and Up/Down recall ear
 | `:im[port] [file]` | Import a decklist; with no argument, pick a `.txt` file here or the clipboard |
 | `:exp[ort] [txt\|clip\|png]` | Export the open deck; with no argument, pick a format |
 | `:importc[ards] [path]` | Load card data |
-| `:lib[rary]` / `:deck[s]` / `:ana[lysis]` / `:coll[ection]` | Switch view |
+| `:lib[rary]` / `:deck[s]` / `:ana[lysis]` / `:coll[ection]` / `:assign[ments]` (`:boxes`) | Switch view |
+| `:link {deck}` / `:unl[ink]` | Link the selected box to a deck / unlink it |
 | `:se[arch] {text}` / `:noh[lsearch]` | Search by name / clear the search |
-| `:fi[lter]` / `:nof[ilter]` | Open the filter picker / clear every filter |
+| `:fi[lter]` / `:nof[ilter]` | Open the filter picker / clear every filter (in the Collection and Assignments, theirs) |
 | `:dom[ain] {domain}…` | Cards with any of these domains, e.g. `:domain fury mind` |
 | `:pl[ayable]` | Cards the open deck's legend allows |
 | `:ty[pe] {legend\|unit\|spell\|gear\|battlefield\|rune\|any}` | Filter by card type |
@@ -216,13 +242,13 @@ Riot's gallery has errors, which rift-shell works around when the data is loaded
 | Path | Contents |
 |------|----------|
 | `src/gallery.rs` | Fetching the card data from Riot's card gallery |
-| `src/models/` | Cards, the card data snapshot and its corrections, decks, filters, and the deck rules |
+| `src/models/` | Cards, the card data snapshot and its corrections, decks, filters, the deck rules, the collection and storage boxes |
 | `src/store/` | SQLite store (`rusqlite`), embedded migrations, card data importer |
-| `src/sync.rs` | Syncing decks and the collection with Cloudflare D1 over its REST API |
+| `src/sync.rs` | Syncing decks, the collection and boxes with Cloudflare D1 over its REST API |
 | `src/stats.rs` | Power and runes by domain, sample hands |
 | `src/ui/app.rs` | The root: views, open deck, undo, tabline, statusline, key chords and counts |
 | `src/ui/cmdline.rs`, `commands.rs` | The command line (editing, history, completion menu) and the ex commands |
-| `src/ui/library/`, `decks/`, `analysis.rs`, `collection.rs` | The four views |
+| `src/ui/library/`, `decks/`, `analysis.rs`, `collection.rs`, `assignments.rs` | The five views |
 | `src/ui/deckview.rs` | The deck window shared by the library and the deck list |
 | `src/ui/syntax.rs` | Card-text highlighting, icon glyphs and span-aware word wrapping |
 | `src/ui/theme.rs`, `widgets.rs` | Highlight groups (Tokyo Night) and window primitives |

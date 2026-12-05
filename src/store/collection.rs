@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use rusqlite::params;
 
 use super::Store;
@@ -17,8 +17,16 @@ impl Store {
             .context("load collection")
     }
 
-    /// Records owning `quantity` copies of a printing; 0 removes it.
+    /// Records owning `quantity` copies of a printing; 0 removes it. Fails
+    /// if fewer than that are in storage boxes.
     pub fn set_owned(&self, card_code: &str, quantity: i32) -> Result<()> {
+        let boxed = super::boxes::boxed_totals(&self.conn)?
+            .get(card_code)
+            .copied()
+            .unwrap_or(0);
+        if quantity < boxed {
+            bail!("{boxed} of {card_code} are in boxes: take them out first");
+        }
         if quantity <= 0 {
             self.conn
                 .execute("DELETE FROM collection WHERE card_code = ?", [card_code])

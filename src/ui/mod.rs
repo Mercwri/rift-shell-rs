@@ -4,6 +4,7 @@
 
 mod analysis;
 pub mod app;
+mod assignments;
 mod cmdline;
 mod collection;
 pub mod commands;

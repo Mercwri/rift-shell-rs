@@ -1,4 +1,4 @@
-use super::{CardType, Domain, Rarity};
+use super::{Card, CardType, Domain, Rarity};
 
 /// Criteria for querying cards from the store. Empty/`None` values mean "no
 /// filter" for that field — all filters are optional and combine with AND.
@@ -57,6 +57,16 @@ impl CardFilter {
             || !self.set_codes.is_empty()
             || !self.tag.is_empty()
             || self.all_printings
+    }
+
+    /// Whether `card` passes the filter picker's criteria (domains, types,
+    /// rarities and sets), as the store's query applies them. For lists
+    /// filtered in memory.
+    pub fn picks(&self, card: &Card) -> bool {
+        (self.domains.is_empty() || card.domains.iter().any(|d| self.domains.contains(d)))
+            && (self.types.is_empty() || self.types.iter().any(|t| card.has_type(t)))
+            && (self.rarities.is_empty() || self.rarities.contains(&card.rarity))
+            && (self.set_codes.is_empty() || self.set_codes.contains(&card.set.id))
     }
 }
 

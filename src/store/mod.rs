@@ -1,5 +1,7 @@
-//! SQLite persistence for cards, decks, the collection and session state.
+//! SQLite persistence for cards, decks, the collection, storage boxes and
+//! session state.
 
+mod boxes;
 mod cards;
 mod collection;
 mod decks;
@@ -14,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use anyhow::{Context, Result, anyhow};
 use rusqlite::Connection;
 
-pub use sync::{DeckRow, EntryRow, OwnedRow, SyncData};
+pub use sync::{BoxCardRow, BoxRow, DeckRow, EntryRow, OwnedRow, SyncData};
 
 const APP_NAME: &str = "rift-shell";
 

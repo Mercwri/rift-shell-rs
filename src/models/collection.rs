@@ -83,10 +83,172 @@ impl Delta {
     }
 }
 
+// ── Quick entry ─────────────────────────────────────────────────────────────
+
+/// One quick-entry item: copies of the printing with a collector number,
+/// as printed on the card ("42", "42a", "300*", "R01", "SP1"), optionally
+/// in a set ("OGN-42"). "x3" after it means three copies, and a leading
+/// "-" removes them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// The set code written with it, upper-case.
+    pub set: Option<String>,
+    /// The number, normalized (see [`number_key`]).
+    pub number: String,
+    /// Copies to add; negative removes.
+    pub copies: i32,
+}
+
+/// Most copies one quick-entry item may add or remove.
+const MAX_ENTRY_COPIES: i32 = 99;
+
+/// Parses a quick-entry line: items separated by spaces or commas.
+pub fn parse_entries(line: &str) -> Result<Vec<Entry>, String> {
+    line.split([' ', ','])
+        .filter(|w| !w.is_empty())
+        .map(parse_entry)
+        .collect()
+}
+
+fn parse_entry(word: &str) -> Result<Entry, String> {
+    let bad = || format!("Not a card number: {word} (e.g. 42, 42a, OGN-42, 42x3, -42)");
+    let (sign, rest) = match word.strip_prefix('-') {
+        Some(r) => (-1, r),
+        None => (1, word.strip_prefix('+').unwrap_or(word)),
+    };
+    let (number, copies) = match rest.rsplit_once(['x', 'X']) {
+        Some((n, c)) if !c.is_empty() && c.bytes().all(|b| b.is_ascii_digit()) => {
+            (n, c.parse::<i32>().map_err(|_| bad())?)
+        }
+        _ => (rest, 1),
+    };
+    if copies == 0 || copies > MAX_ENTRY_COPIES {
+        return Err(format!("Copies must be 1 to {MAX_ENTRY_COPIES}: {word}"));
+    }
+    let (set, number) = match number.split_once('-') {
+        Some((s, n)) => (Some(s.to_uppercase()), n),
+        None => (None, number),
+    };
+    let number = normalize_number(number);
+    let valid = |c: char| c.is_ascii_alphanumeric() || c == '*';
+    if !number.chars().any(|c| c.is_ascii_digit())
+        || !number.chars().all(valid)
+        || set.as_ref().is_some_and(|s| s.is_empty())
+    {
+        return Err(bad());
+    }
+    Ok(Entry {
+        set,
+        number,
+        copies: sign * copies,
+    })
+}
+
+/// Lower-case, without the leading zeros of each run of digits: "042a"
+/// and "42A" are both "42a", "R01" is "r1".
+fn normalize_number(s: &str) -> String {
+    let mut out = String::new();
+    let mut in_zeros = true;
+    let chars: Vec<char> = s.chars().collect();
+    for (i, c) in chars.iter().enumerate() {
+        if c.is_ascii_digit() {
+            let next_digit = chars.get(i + 1).is_some_and(char::is_ascii_digit);
+            if *c == '0' && in_zeros && next_digit {
+                continue;
+            }
+            in_zeros = false;
+        } else {
+            in_zeros = true;
+        }
+        out.extend(c.to_lowercase());
+    }
+    out
+}
+
+/// A printing code's set and normalized collector number:
+/// "OGN-042a/298" is ("OGN", "42a"), "RAD-R01" is ("RAD", "r1").
+pub fn number_key(code: &str) -> Option<(&str, String)> {
+    let (set, rest) = code.split_once('-')?;
+    let number = rest.split('/').next().unwrap_or(rest);
+    Some((set, normalize_number(number)))
+}
+
+/// The printings `entry` names among `codes`: those with its number, in
+/// its set if it gives one, else in one of `sets` (every set if empty).
+pub fn entry_matches<'a>(
+    entry: &Entry,
+    codes: impl IntoIterator<Item = &'a str>,
+    sets: &[String],
+) -> Vec<&'a str> {
+    codes
+        .into_iter()
+        .filter(|code| {
+            let Some((set, number)) = number_key(code) else {
+                return false;
+            };
+            let in_set = match &entry.set {
+                Some(s) => set.eq_ignore_ascii_case(s),
+                None => sets.is_empty() || sets.iter().any(|s| s.eq_ignore_ascii_case(set)),
+            };
+            in_set && number == entry.number
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::models::{Board, DeckEntry};
+
+    #[test]
+    fn parses_quick_entries() {
+        let e = |set: Option<&str>, number: &str, copies| Entry {
+            set: set.map(str::to_string),
+            number: number.into(),
+            copies,
+        };
+        assert_eq!(
+            parse_entries("42 042a, 300* R01x2 -7 ogn-12X3").unwrap(),
+            vec![
+                e(None, "42", 1),
+                e(None, "42a", 1),
+                e(None, "300*", 1),
+                e(None, "r1", 2),
+                e(None, "7", -1),
+                e(Some("OGN"), "12", 3),
+            ]
+        );
+        assert!(parse_entries("").unwrap().is_empty());
+        for bad in ["abc", "42x0", "42x100", "-", "OGN-", "-x3", "4?2"] {
+            assert!(parse_entries(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn matches_numbers_within_sets() {
+        assert_eq!(number_key("OGN-042a/298"), Some(("OGN", "42a".into())));
+        assert_eq!(number_key("RAD-R01"), Some(("RAD", "r1".into())));
+        assert_eq!(number_key("OGN-300*/298"), Some(("OGN", "300*".into())));
+        assert_eq!(number_key("RAD-SP1/005"), Some(("RAD", "sp1".into())));
+        let codes = [
+            "OGN-042/298",
+            "OGN-042a/298",
+            "SFD-042/221",
+            "OGN-300/298",
+            "OGN-300*/298",
+        ];
+        let one = |line: &str, sets: &[&str]| {
+            let sets: Vec<String> = sets.iter().map(|s| s.to_string()).collect();
+            let entry = &parse_entries(line).unwrap()[0];
+            entry_matches(entry, codes, &sets)
+        };
+        assert_eq!(one("42", &["OGN"]), ["OGN-042/298"]);
+        assert_eq!(one("42A", &["OGN"]), ["OGN-042a/298"]);
+        assert_eq!(one("42", &[]), ["OGN-042/298", "SFD-042/221"]);
+        assert_eq!(one("sfd-42", &["OGN"]), ["SFD-042/221"]);
+        assert_eq!(one("300*", &["OGN"]), ["OGN-300*/298"]);
+        assert!(one("43", &["OGN"]).is_empty());
+    }
 
     #[test]
     fn compares_by_name_across_printings() {

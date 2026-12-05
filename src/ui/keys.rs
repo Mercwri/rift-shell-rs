@@ -171,6 +171,7 @@ pub mod global {
     pub const VIEW_DECKS: Binding = Binding(&["@"]);
     pub const VIEW_ANALYSIS: Binding = Binding(&["#"]);
     pub const VIEW_COLLECTION: Binding = Binding(&["$"]);
+    pub const VIEW_ASSIGNMENTS: Binding = Binding(&["%"]);
     pub const UNDO: Binding = Binding(&["u"]);
     pub const REDO: Binding = Binding(&["ctrl+r"]);
 }
@@ -233,6 +234,32 @@ pub mod collection {
     pub const REMOVE: Binding = Binding(&["x", "-", "delete", "backspace", "ctrl+x"]);
     pub const SHORT_ONLY: Binding = Binding(&["m"]);
     pub const OWNED_ONLY: Binding = Binding(&["o"]);
+    pub const CLEAR_SEARCH: Binding = Binding(&["esc"]);
+    pub const FILTER: Binding = Binding(&["f"]);
+    pub const CLEAR_FILTERS: Binding = Binding(&["C"]);
+    pub const QUICK_ENTRY: Binding = Binding(&["i"]);
+}
+
+pub mod assignments {
+    use super::Binding;
+    pub const FOCUS_BOXES: Binding = Binding(&["h", "left", "ctrl+w h"]);
+    pub const FOCUS_CARDS: Binding = Binding(&["l", "right", "ctrl+w l"]);
+    pub const FOCUS_SWAP: Binding = Binding(&["ctrl+w w", "ctrl+w ctrl+w"]);
+    /// In the box list: show its cards.
+    pub const OPEN: Binding = Binding(&["enter"]);
+    pub const NEW: Binding = Binding(&["n"]);
+    pub const RENAME: Binding = Binding(&["r"]);
+    pub const DELETE: Binding = Binding(&["D", "x"]);
+    /// Opens `:link ` on the command line.
+    pub const LINK: Binding = Binding(&["L"]);
+    pub const FILL: Binding = Binding(&["F"]);
+    /// In the card list: put a copy in the box, or take one out.
+    pub const PUT: Binding = Binding(&["a", "+", "ctrl+a"]);
+    pub const TAKE: Binding = Binding(&["x", "-", "delete", "backspace", "ctrl+x"]);
+    pub const OWNED: Binding = Binding(&["o"]);
+    pub const SHORT_ONLY: Binding = Binding(&["m"]);
+    pub const FILTER: Binding = Binding(&["f"]);
+    pub const CLEAR_FILTERS: Binding = Binding(&["C"]);
     pub const CLEAR_SEARCH: Binding = Binding(&["esc"]);
 }
 

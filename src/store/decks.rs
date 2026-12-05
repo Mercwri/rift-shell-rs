@@ -115,6 +115,9 @@ impl Store {
         // doesn't fire; remove the entries explicitly.
         tx.execute("DELETE FROM deck_entries WHERE deck_id = ?", [id])
             .context("delete deck entries")?;
+        // Its box stays, holding the same cards, for no deck.
+        tx.execute("UPDATE boxes SET deck_id = '' WHERE deck_id = ?", [id])
+            .context("unlink the deck's boxes")?;
         let n = tx
             .execute("DELETE FROM decks WHERE id = ?", [id])
             .context("delete deck")?;

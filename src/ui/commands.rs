@@ -112,6 +112,21 @@ const SPECS: &[Spec] = &[
     spec("decks", 4, Arg::None, "", "Go to the deck list"),
     spec("analysis", 3, Arg::None, "", "Go to the deck analysis"),
     spec("collection", 4, Arg::None, "", "Go to the card collection"),
+    spec(
+        "assignments",
+        6,
+        Arg::None,
+        "",
+        "Go to the storage boxes (also :boxes)",
+    ),
+    spec(
+        "link",
+        4,
+        Arg::Deck,
+        "{deck}",
+        "Name the deck the selected box holds",
+    ),
+    spec("unlink", 3, Arg::None, "", "The selected box holds no deck"),
     spec("search", 2, Arg::Text, "{text}", "Filter cards by name"),
     spec("nohlsearch", 3, Arg::None, "", "Clear the name search"),
     spec("filter", 2, Arg::None, "", "Open the filter picker"),
@@ -192,6 +207,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("bd", "close"),
     ("bdelete", "close"),
     ("lib", "library"),
+    ("boxes", "assignments"),
     ("h", "help"),
 ];
 
@@ -222,6 +238,7 @@ pub enum ViewName {
     Decks,
     Analysis,
     Collection,
+    Assignments,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -249,6 +266,9 @@ pub enum Command {
         force: bool,
     },
     View(ViewName),
+    /// `:link {deck}`: the selected box holds this deck.
+    Link(String),
+    Unlink,
     Search(String),
     NoHlSearch,
     Filter,
@@ -405,6 +425,9 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "decks" => Command::View(ViewName::Decks),
         "analysis" => Command::View(ViewName::Analysis),
         "collection" => Command::View(ViewName::Collection),
+        "assignments" => Command::View(ViewName::Assignments),
+        "link" => Command::Link(need("deck name")?),
+        "unlink" => Command::Unlink,
         "search" => Command::Search(rest.to_string()),
         "nohlsearch" => Command::NoHlSearch,
         "filter" => Command::Filter,
@@ -735,6 +758,10 @@ mod tests {
             ("deck", "decks"),
             ("ana", "analysis"),
             ("coll", "collection"),
+            ("assign", "assignments"),
+            ("boxes", "assignments"),
+            ("link x", "link"),
+            ("unl", "unlink"),
             ("se x", "search"),
             ("noh", "nohlsearch"),
             ("fi", "filter"),

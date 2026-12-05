@@ -1,5 +1,5 @@
-//! The data that remote sync carries: the decks, deck_entries and
-//! collection tables, row for row. Cards (re-importable) and the session
+//! The data that remote sync carries: the decks, deck_entries, collection,
+//! boxes and box_cards tables, row for row. Cards (re-importable) and the session
 //! (this machine's UI state) stay local.
 
 use std::path::Path;
@@ -36,24 +36,42 @@ pub struct OwnedRow {
     pub quantity: i64,
 }
 
-/// Every deck, entry and owned printing, in a stable order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoxRow {
+    pub id: String,
+    pub name: String,
+    pub deck_id: String,
+    pub created_at: String,
+}
+
+/// Copies of one printing in one box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoxCardRow {
+    pub box_id: String,
+    pub card_code: String,
+    pub quantity: i64,
+}
+
+/// Every deck, entry, owned printing and box, in a stable order.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncData {
     pub decks: Vec<DeckRow>,
     pub entries: Vec<EntryRow>,
     pub collection: Vec<OwnedRow>,
+    pub boxes: Vec<BoxRow>,
+    pub box_cards: Vec<BoxCardRow>,
 }
 
 impl SyncData {
     /// Whether there's nothing to sync.
     pub fn is_empty(&self) -> bool {
-        self.decks.is_empty() && self.collection.is_empty()
+        self.decks.is_empty() && self.collection.is_empty() && self.boxes.is_empty()
     }
 
-    /// A hash of the decks' and collection's content (not the decks'
-    /// timestamps, which saving bumps even when nothing changed). Stable
-    /// across builds: FNV-1a. An empty collection adds nothing, so it hashes
-    /// as the decks alone did before the collection was synced.
+    /// A hash of the content (not the decks' timestamps, which saving bumps
+    /// even when nothing changed). Stable across builds: FNV-1a. An empty
+    /// collection or set of boxes adds nothing, so data from before they
+    /// were synced hashes as it did then.
     pub fn fingerprint(&self) -> String {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut feed = |s: &str| {
@@ -78,12 +96,22 @@ impl SyncData {
             feed(&o.card_code);
             feed(&o.quantity.to_string());
         }
+        for b in &self.boxes {
+            for s in [&b.id, &b.name, &b.deck_id] {
+                feed(s);
+            }
+        }
+        for c in &self.box_cards {
+            feed(&c.box_id);
+            feed(&c.card_code);
+            feed(&c.quantity.to_string());
+        }
         format!("{h:016x}")
     }
 }
 
 impl Store {
-    /// Reads every deck, entry and owned printing.
+    /// Reads every deck, entry, owned printing and box.
     pub fn sync_data(&self) -> Result<SyncData> {
         let decks = self
             .conn
@@ -131,17 +159,48 @@ impl Store {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()
             .context("read the collection")?;
+        let boxes = self
+            .conn
+            .prepare("SELECT id, name, deck_id, created_at FROM boxes ORDER BY id")?
+            .query_map([], |r| {
+                Ok(BoxRow {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    deck_id: r.get(2)?,
+                    created_at: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .context("read boxes")?;
+        let box_cards = self
+            .conn
+            .prepare(
+                "SELECT box_id, card_code, quantity FROM box_cards ORDER BY box_id, card_code",
+            )?
+            .query_map([], |r| {
+                Ok(BoxCardRow {
+                    box_id: r.get(0)?,
+                    card_code: r.get(1)?,
+                    quantity: r.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .context("read box contents")?;
         Ok(SyncData {
             decks,
             entries,
             collection,
+            boxes,
+            box_cards,
         })
     }
 
-    /// Replaces every deck, entry and owned printing with `data`, in one
-    /// transaction.
+    /// Replaces every deck, entry, owned printing and box with `data`, in
+    /// one transaction.
     pub fn replace_sync_data(&mut self, data: &SyncData) -> Result<()> {
         let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM box_cards", [])?;
+        tx.execute("DELETE FROM boxes", [])?;
         tx.execute("DELETE FROM collection", [])?;
         tx.execute("DELETE FROM deck_entries", [])?;
         tx.execute("DELETE FROM decks", [])?;
@@ -184,8 +243,22 @@ impl Store {
                     .execute(params![o.card_code, o.quantity])
                     .with_context(|| format!("insert owned {}", o.card_code))?;
             }
+            let mut insert = tx
+                .prepare("INSERT INTO boxes (id, name, deck_id, created_at) VALUES (?, ?, ?, ?)")?;
+            for b in &data.boxes {
+                insert
+                    .execute(params![b.id, b.name, b.deck_id, b.created_at])
+                    .with_context(|| format!("insert box {}", b.name))?;
+            }
+            let mut insert =
+                tx.prepare("INSERT INTO box_cards (box_id, card_code, quantity) VALUES (?, ?, ?)")?;
+            for c in &data.box_cards {
+                insert
+                    .execute(params![c.box_id, c.card_code, c.quantity])
+                    .with_context(|| format!("insert boxed {}", c.card_code))?;
+            }
         }
-        tx.commit().context("commit pulled decks and collection")?;
+        tx.commit().context("commit pulled data")?;
         Ok(())
     }
 

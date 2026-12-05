@@ -1,7 +1,12 @@
-//! The collection view: every printing with the copies owned, in one pane.
-//! With a deck open, each card the deck uses also shows how many it needs
-//! and how many are still to get (counted by name, so any printing owned
-//! counts), and a summary line totals them.
+//! The collection view: every printing with the copies owned (and how many
+//! of those are in storage boxes), in one pane. With a deck open, each card
+//! the deck uses also shows how many it needs and how many are still to get
+//! (counted by name, so any printing owned counts), and a summary line
+//! totals them.
+//!
+//! Cards are counted with `a`/`x` on the list, or typed in by collector
+//! number with quick entry (`i`), usually with the filter picker narrowed
+//! to the set at hand.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -11,11 +16,15 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
-use crate::models::{Card, CardFilter, CardQuery, Deck, Delta, SortField};
+use crate::models::{
+    Card, CardFilter, CardQuery, CardSet, Deck, Delta, SortField, entry_matches, parse_entries,
+};
 use crate::store::SharedStore;
 use crate::ui::deckview::domain_dots;
 use crate::ui::keys::{Key, collection as keys, nav};
-use crate::ui::msg::{Cmd, Echo, Level, Msg, err_string};
+use crate::ui::library::filter::{FilterPicker, Picked};
+use crate::ui::library::filter_crumbs;
+use crate::ui::msg::{Cmd, CollectionData, Msg, PromptKind, err_string};
 use crate::ui::text::{fit, pad_left, width};
 use crate::ui::theme;
 use crate::ui::widgets::{cursor_line, end_of_buffer, line_number, render_lines, scroll, winbar};
@@ -29,6 +38,9 @@ pub struct Model {
     cards: Vec<Card>,
     /// Copies owned, by printing code.
     owned: HashMap<String, i32>,
+    /// Copies in storage boxes, by printing code.
+    boxed: HashMap<String, i32>,
+    sets: Vec<CardSet>,
 
     deck: Option<Deck>,
     delta: Delta,
@@ -41,6 +53,9 @@ pub struct Model {
     short_only: bool,
     /// Only printings owned.
     owned_only: bool,
+    /// The filter picker's domains, types, rarities and sets.
+    filter: CardFilter,
+    picker: Option<FilterPicker>,
 
     /// Indices into `cards` of the rows shown.
     rows: Vec<usize>,
@@ -58,12 +73,16 @@ impl Model {
             store,
             cards: Vec::new(),
             owned: HashMap::new(),
+            boxed: HashMap::new(),
+            sets: Vec::new(),
             deck: None,
             delta: Delta::default(),
             search: String::new(),
             search_saved: None,
             short_only: false,
             owned_only: false,
+            filter: CardFilter::default(),
+            picker: None,
             rows: Vec::new(),
             cursor: 0,
             offset: Cell::new(0),
@@ -73,7 +92,7 @@ impl Model {
         }
     }
 
-    /// Loads every printing and the collection.
+    /// Loads every printing, the collection and what's boxed.
     pub fn load(&mut self) -> Cmd {
         let store = self.store.clone();
         Cmd::task(move || {
@@ -86,9 +105,14 @@ impl Model {
                 sort_by: SortField::Code,
                 ..Default::default()
             };
-            let result = store
-                .query_cards(&query)
-                .and_then(|cards| Ok((cards, store.get_collection()?)));
+            let result = (|| {
+                Ok(CollectionData {
+                    cards: store.query_cards(&query)?,
+                    owned: store.get_collection()?,
+                    boxed: store.boxed_totals()?,
+                    sets: store.get_all_sets()?,
+                })
+            })();
             Msg::CollectionLoaded(result.map_err(err_string))
         })
     }
@@ -98,10 +122,12 @@ impl Model {
             self.loaded = true;
             match result {
                 Err(e) => self.err = Some(e),
-                Ok((cards, owned)) => {
+                Ok(data) => {
                     self.err = None;
-                    self.cards = cards;
-                    self.owned = owned;
+                    self.cards = data.cards;
+                    self.owned = data.owned;
+                    self.boxed = data.boxed;
+                    self.sets = data.sets;
                     self.refresh();
                 }
             }
@@ -129,9 +155,28 @@ impl Model {
         )
     }
 
+    /// Whether the filter picker is open, taking every key.
+    pub fn capturing(&self) -> bool {
+        self.picker.is_some()
+    }
+
+    /// Opens the filter picker.
+    pub fn open_filter_picker(&mut self) -> Cmd {
+        self.picker = Some(FilterPicker::new(&self.filter, self.sets.clone()));
+        Cmd::None
+    }
+
+    /// Clears the filter picker's choices.
+    pub fn clear_filters(&mut self) -> Cmd {
+        self.filter = CardFilter::default();
+        self.cursor = 0;
+        self.refresh();
+        Cmd::None
+    }
+
     /// The statusline's description of what's listed.
     pub fn crumbs(&self) -> Vec<String> {
-        let mut c = Vec::new();
+        let mut c = filter_crumbs(&self.filter);
         if self.short_only {
             c.push("short for deck".into());
         }
@@ -174,8 +219,30 @@ impl Model {
     // ── Keys ────────────────────────────────────────────────────────────────
 
     pub fn handle_key(&mut self, key: &Key) -> Cmd {
+        if let Some(picker) = &mut self.picker {
+            match picker.handle_key(key) {
+                Picked::None => {}
+                Picked::Close => self.picker = None,
+                Picked::Apply(f) => {
+                    self.picker = None;
+                    self.filter = *f;
+                    self.cursor = 0;
+                    self.refresh();
+                }
+            }
+            return Cmd::None;
+        }
         if let Some(cmd) = self.handle_motion(key) {
             return cmd;
+        }
+        if key.is(&keys::FILTER) {
+            return self.open_filter_picker();
+        }
+        if key.is(&keys::CLEAR_FILTERS) {
+            return Cmd::batch([self.clear_filters(), Cmd::echo("Filters cleared")]);
+        }
+        if key.is(&keys::QUICK_ENTRY) {
+            return self.entry_prompt(String::new(), String::new());
         }
         if key.is(&keys::ADD) || key.is(&keys::REMOVE) {
             let Some(card) = self.selected().cloned() else {
@@ -271,9 +338,34 @@ impl Model {
         self.owned.get(code).copied().unwrap_or(0)
     }
 
-    /// Records owning `n` copies of `card` and saves it.
+    fn boxed_count(&self, code: &str) -> i32 {
+        self.boxed.get(code).copied().unwrap_or(0)
+    }
+
+    /// Records owning `n` copies of `card` and saves it, unless that's
+    /// fewer than its storage boxes hold.
     fn set_owned(&mut self, card: &Card, n: i32) -> Cmd {
+        match self.save_owned(card, n) {
+            Ok(()) => Cmd::echo(format!("Own {n}× {}", card.display_name)),
+            Err(e) => Cmd::error(e),
+        }
+    }
+
+    /// Saves owning `n` copies of `card`. Saved here rather than in the
+    /// background so quick changes land in order.
+    fn save_owned(&mut self, card: &Card, n: i32) -> Result<(), String> {
         let code = card.public_code.clone();
+        let boxed = self.boxed_count(&code);
+        if n < boxed {
+            return Err(format!(
+                "{boxed}× {} are in boxes: take them out in Assignments (%) first",
+                card.display_name
+            ));
+        }
+        self.store
+            .lock()
+            .set_owned(&code, n)
+            .map_err(|e| format!("Couldn't save the collection: {e:#}"))?;
         if n > 0 {
             self.owned.insert(code.clone(), n);
         } else {
@@ -281,15 +373,101 @@ impl Model {
         }
         // Keep the cursor on the card if the list changes under it.
         self.refresh_keeping(&code);
-        let store = self.store.clone();
-        let note = format!("Own {n}× {}", card.display_name);
-        Cmd::task(move || {
-            let (text, level) = match store.lock().set_owned(&code, n) {
-                Ok(()) => (note, Level::Info),
-                Err(e) => (format!("Couldn't save the collection: {e:#}"), Level::Error),
+        Ok(())
+    }
+
+    // ── Quick entry ─────────────────────────────────────────────────────────
+
+    /// Asks for the next quick entry, after `note` (what the last one did),
+    /// starting with `text`.
+    fn entry_prompt(&self, note: String, text: String) -> Cmd {
+        let sets = match self.filter.set_codes.as_slice() {
+            [] => "any set".to_string(),
+            codes => codes.join(","),
+        };
+        let label = if note.is_empty() {
+            format!("Add ({sets}; 42 42a 42x3 -42, ⏎ alone ends)")
+        } else {
+            format!("{note} · Add ({sets})")
+        };
+        Cmd::prompt(label, text, PromptKind::CollectionEntry)
+    }
+
+    /// Applies a quick-entry line and asks for the next; an empty one ends
+    /// it. A line with any mistake changes nothing and comes back to fix.
+    pub fn enter(&mut self, line: &str) -> Cmd {
+        let entries = match parse_entries(line) {
+            Ok(e) if e.is_empty() => return Cmd::echo("Quick entry done"),
+            Ok(e) => e,
+            Err(e) => return self.entry_prompt(e, line.to_string()),
+        };
+        let codes: Vec<&str> = self.cards.iter().map(|c| c.public_code.as_str()).collect();
+        // Resolve and check every item before changing anything.
+        let mut want: Vec<(usize, i32)> = Vec::new();
+        for (entry, word) in entries
+            .iter()
+            .zip(line.split([' ', ',']).filter(|w| !w.is_empty()))
+        {
+            let found = entry_matches(entry, codes.iter().copied(), &self.filter.set_codes);
+            let code = match found.as_slice() {
+                [code] => *code,
+                [] => return self.entry_prompt(format!("No card {word}"), line.to_string()),
+                many => {
+                    let sets: Vec<&str> = many.iter().filter_map(|c| c.split('-').next()).collect();
+                    return self.entry_prompt(
+                        format!(
+                            "{word} is in {}: pick a set with f, or write {}-{word}",
+                            sets.join(", "),
+                            sets[0]
+                        ),
+                        line.to_string(),
+                    );
+                }
             };
-            Msg::Echo(Echo { text, level })
-        })
+            let i = self
+                .cards
+                .iter()
+                .position(|c| c.public_code == code)
+                .expect("matched among the cards");
+            let have = match want.iter().find(|(j, _)| *j == i) {
+                Some((_, n)) => *n,
+                None => self.owned_count(code),
+            };
+            let n = have + entry.copies;
+            let card = &self.cards[i];
+            if n < 0 {
+                return self.entry_prompt(
+                    format!("Only own {have}× {}", card.display_name),
+                    line.to_string(),
+                );
+            }
+            if n > MAX_OWNED {
+                return self.entry_prompt(format!("At most {MAX_OWNED} copies"), line.to_string());
+            }
+            if n < self.boxed_count(code) {
+                return self.entry_prompt(
+                    format!(
+                        "{}× {} are in boxes",
+                        self.boxed_count(code),
+                        card.display_name
+                    ),
+                    line.to_string(),
+                );
+            }
+            match want.iter_mut().find(|(j, _)| *j == i) {
+                Some((_, m)) => *m = n,
+                None => want.push((i, n)),
+            }
+        }
+        let mut notes = Vec::new();
+        for (i, n) in want {
+            let card = self.cards[i].clone();
+            if let Err(e) = self.save_owned(&card, n) {
+                return Cmd::error(e);
+            }
+            notes.push(format!("{} ({n})", card.display_name));
+        }
+        self.entry_prompt(format!("Own {}", notes.join(", ")), String::new())
     }
 
     fn refresh_keeping(&mut self, code: &str) {
@@ -331,6 +509,7 @@ impl Model {
                     || c.display_name.to_lowercase().contains(&search)
                     || c.public_code.to_lowercase().contains(&search)
             })
+            .filter(|(_, c)| self.filter.picks(c))
             .filter(|(_, c)| !self.owned_only || self.owned_count(&c.public_code) > 0)
             .filter(|(_, c)| {
                 // The deck's own printings of the cards it's short of.
@@ -370,6 +549,7 @@ impl Model {
         let mut header = vec![
             Span::raw(" ".repeat(cols.num + 1)),
             Span::raw(pad_left("Own", OWN_W)),
+            Span::raw(pad_left("Box", BOX_W)),
             Span::raw(" "),
             Span::raw(fit("Code", CODE_W + 1)),
             Span::raw(fit("Type", TYPE_W + 1)),
@@ -454,6 +634,9 @@ impl Model {
             };
             render_lines(frame, foot, vec![self.summary(deck)], theme::NORMAL);
         }
+        if let Some(picker) = &self.picker {
+            picker.render(frame, area);
+        }
     }
 
     /// "Vex, Gloomist needs 50 cards: own 42, 8 to get (5 cards)".
@@ -506,6 +689,12 @@ impl Model {
             )
         } else {
             Span::styled(pad_left("·", OWN_W), theme::NON_TEXT)
+        });
+        let boxed = self.boxed_count(&card.public_code);
+        spans.push(if boxed > 0 {
+            Span::styled(pad_left(&boxed.to_string(), BOX_W), theme::NUMBER)
+        } else {
+            Span::raw(" ".repeat(BOX_W))
         });
         spans.push(Span::raw(" "));
         spans.push(Span::styled(
@@ -563,6 +752,7 @@ impl Model {
 }
 
 const OWN_W: usize = 4;
+const BOX_W: usize = 4;
 const CODE_W: usize = 12;
 const TYPE_W: usize = 5;
 const DOMAIN_W: usize = 4;
@@ -586,6 +776,7 @@ impl Cols {
         let fixed = num
             + 1
             + OWN_W
+            + BOX_W
             + 1
             + CODE_W
             + 1

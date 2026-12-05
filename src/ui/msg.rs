@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use crate::models::{Board, Card, CardFilter, CardSet, Deck, ValidationResult};
+use crate::models::{Board, Card, CardFilter, CardSet, Deck, StorageBox, ValidationResult};
 
 /// Results are carried as display-ready error strings (`"context: cause"`).
 pub type MsgResult<T> = Result<T, String>;
@@ -77,11 +77,39 @@ pub enum Msg {
     DeckImported(MsgResult<String>),
 
     // ── Collection ──────────────────────────────────────────────────────
-    /// Every printing, and the copies owned of each by code.
-    CollectionLoaded(MsgResult<(Vec<Card>, HashMap<String, i32>)>),
+    CollectionLoaded(MsgResult<CollectionData>),
+
+    // ── Assignments ─────────────────────────────────────────────────────
+    AssignmentsLoaded(MsgResult<AssignmentsData>),
+    /// A box was created, renamed, deleted or linked: what happened.
+    BoxesChanged(MsgResult<String>),
 
     // ── Analysis ────────────────────────────────────────────────────────
     AnalysisCardsLoaded(MsgResult<HashMap<String, Card>>),
+}
+
+/// What the collection view shows.
+#[derive(Debug)]
+pub struct CollectionData {
+    /// Every printing.
+    pub cards: Vec<Card>,
+    /// Copies owned, by printing code.
+    pub owned: HashMap<String, i32>,
+    /// Copies in storage boxes, by printing code.
+    pub boxed: HashMap<String, i32>,
+    pub sets: Vec<CardSet>,
+}
+
+/// What the assignments view shows.
+#[derive(Debug)]
+pub struct AssignmentsData {
+    /// Every printing.
+    pub cards: Vec<Card>,
+    /// Copies owned, by printing code.
+    pub owned: HashMap<String, i32>,
+    pub boxes: Vec<StorageBox>,
+    pub decks: Vec<Deck>,
+    pub sets: Vec<CardSet>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,11 +148,23 @@ pub enum PromptKind {
     ConfirmDelete {
         id: String,
     },
+    /// The collection's quick entry: collector numbers to add.
+    CollectionEntry,
+    NewBox,
+    RenameBox {
+        id: String,
+    },
+    ConfirmDeleteBox {
+        id: String,
+    },
 }
 
 impl PromptKind {
     pub fn is_confirm(&self) -> bool {
-        matches!(self, PromptKind::ConfirmDelete { .. })
+        matches!(
+            self,
+            PromptKind::ConfirmDelete { .. } | PromptKind::ConfirmDeleteBox { .. }
+        )
     }
 }
 

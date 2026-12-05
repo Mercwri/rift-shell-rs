@@ -13,12 +13,12 @@ use super::analysis;
 use super::cmdline::{self, CmdLine};
 use super::commands::{self, Command, CompletionSource, Stat, ViewName};
 use super::deckview::{self, Problems, domain_dots, summary};
-use super::keys::{CHORD_PREFIXES, Key, global, library as lib_keys};
+use super::keys::{CHORD_PREFIXES, Key, assignments as assign_keys, global, library as lib_keys};
 use super::msg::{Cmd, Echo, Level, Msg, PromptKind, err_string};
 use super::text::{split_line, width};
 use super::theme::{self, Mode};
 use super::widgets::{fill, render_lines};
-use super::{collection, decks, help, library};
+use super::{assignments, collection, decks, help, library};
 use crate::models::{
     Board, CARDS_PATH, Card, CardFilter, Catalog, Deck, Snapshot, ValidationResult, Zone,
     domain_identity, settle_champion, validate_deck,
@@ -41,9 +41,16 @@ pub enum View {
     Decks,
     Analysis,
     Collection,
+    Assignments,
 }
 
-const VIEWS: [View; 4] = [View::Library, View::Decks, View::Analysis, View::Collection];
+const VIEWS: [View; 5] = [
+    View::Library,
+    View::Decks,
+    View::Analysis,
+    View::Collection,
+    View::Assignments,
+];
 
 impl View {
     fn label(self) -> &'static str {
@@ -52,6 +59,7 @@ impl View {
             View::Decks => "Decks",
             View::Analysis => "Analysis",
             View::Collection => "Collection",
+            View::Assignments => "Assignments",
         }
     }
 }
@@ -66,6 +74,7 @@ pub struct App {
     decks: decks::Model,
     analysis: analysis::Model,
     collection: collection::Model,
+    assignments: assignments::Model,
 
     active_deck: Option<Deck>,
     /// The rule check of the open deck.
@@ -94,6 +103,7 @@ impl App {
         let decks = decks::Model::new(store.clone(), image_dir);
         let analysis = analysis::Model::new(store.clone());
         let collection = collection::Model::new(store.clone());
+        let assignments = assignments::Model::new(store.clone());
         Self {
             store,
             width: 0,
@@ -103,6 +113,7 @@ impl App {
             decks,
             analysis,
             collection,
+            assignments,
             active_deck: None,
             validation: ValidationResult::default(),
             undo: Vec::new(),
@@ -167,6 +178,7 @@ impl App {
                 self.load_names(),
                 self.decks.reload(),
                 self.collection.load(),
+                self.assignments.load(),
             ]),
             Msg::Synced { result: Err(e), .. } => Cmd::error(format!("Sync failed: {e}")),
             Msg::Synced {
@@ -190,6 +202,7 @@ impl App {
                 Cmd::batch([
                     Cmd::echo(format!("Pulled {report}")),
                     self.collection.load(),
+                    self.assignments.load(),
                     self.library.set_active_deck(None),
                     self.analysis.set_deck(None),
                     self.decks.reload_session(),
@@ -239,6 +252,9 @@ impl App {
 
             msg @ Msg::AnalysisCardsLoaded(_) => self.analysis.update(msg),
             msg @ Msg::CollectionLoaded(_) => self.collection.update(msg),
+            msg @ (Msg::AssignmentsLoaded(_) | Msg::BoxesChanged(_)) => {
+                self.assignments.update(msg)
+            }
         }
     }
 
@@ -484,6 +500,12 @@ impl App {
         match self.view {
             View::Library if self.library.capturing() => return self.library.handle_key(key),
             View::Decks if self.decks.capturing() => return self.decks.handle_key(key),
+            View::Collection if self.collection.capturing() => {
+                return self.collection.handle_key(key);
+            }
+            View::Assignments if self.assignments.capturing() => {
+                return self.assignments.handle_key(key);
+            }
             _ => {}
         }
 
@@ -536,6 +558,7 @@ impl App {
             (global::VIEW_DECKS, View::Decks),
             (global::VIEW_ANALYSIS, View::Analysis),
             (global::VIEW_COLLECTION, View::Collection),
+            (global::VIEW_ASSIGNMENTS, View::Assignments),
         ] {
             if key.is(&binding) {
                 return self.switch_view(view);
@@ -547,7 +570,20 @@ impl App {
         if key.is(&global::REDO) {
             return self.undo_redo(true);
         }
-        if matches!(self.view, View::Library | View::Collection) && key.is(&lib_keys::SEARCH) {
+        if self.view == View::Assignments && key.is(&assign_keys::LINK) {
+            if self.assignments.selected_box().is_none() {
+                return Cmd::error("Pick a box to link (j/k in the box list)");
+            }
+            self.cmdline = Some(
+                CmdLine::new(cmdline::Kind::Command, self.cmd_history.clone()).with_text("link "),
+            );
+            return Cmd::None;
+        }
+        if matches!(
+            self.view,
+            View::Library | View::Collection | View::Assignments
+        ) && key.is(&lib_keys::SEARCH)
+        {
             self.cmdline = Some(CmdLine::new(
                 cmdline::Kind::Search,
                 self.search_history.clone(),
@@ -560,6 +596,7 @@ impl App {
             View::Decks => self.decks.handle_key(&key),
             View::Analysis => self.analysis.handle_key(&key),
             View::Collection => self.collection.handle_key(&key),
+            View::Assignments => self.assignments.handle_key(&key),
         }
     }
 
@@ -569,10 +606,12 @@ impl App {
             View::Library => Cmd::None,
             View::Decks => self.decks.reload(),
             View::Analysis => self.analysis.set_deck(self.active_deck.clone()),
+            // Boxes and the collection change each other: reload.
             View::Collection => {
                 self.collection.set_deck(self.active_deck.clone());
-                Cmd::None
+                self.collection.load()
             }
+            View::Assignments => self.assignments.load(),
         }
     }
 
@@ -585,10 +624,10 @@ impl App {
             cmdline::Action::Changed => match line.kind {
                 cmdline::Kind::Search => {
                     let text = line.text();
-                    if self.view == View::Collection {
-                        self.collection.search_preview(&text)
-                    } else {
-                        self.library.search_preview(&text)
+                    match self.view {
+                        View::Collection => self.collection.search_preview(&text),
+                        View::Assignments => self.assignments.search_preview(&text),
+                        _ => self.library.search_preview(&text),
                     }
                 }
                 _ => Cmd::None,
@@ -612,10 +651,11 @@ impl App {
             cmdline::Action::Cancel => {
                 let line = self.cmdline.take().expect("checked above");
                 match line.kind {
-                    cmdline::Kind::Search if self.view == View::Collection => {
-                        self.collection.search_cancel()
-                    }
-                    cmdline::Kind::Search => self.library.search_cancel(),
+                    cmdline::Kind::Search => match self.view {
+                        View::Collection => self.collection.search_cancel(),
+                        View::Assignments => self.assignments.search_cancel(),
+                        _ => self.library.search_cancel(),
+                    },
                     _ => Cmd::None,
                 }
             }
@@ -628,10 +668,10 @@ impl App {
                     }
                     cmdline::Kind::Search => {
                         remember(&mut self.search_history, &text);
-                        if self.view == View::Collection {
-                            self.collection.search_commit(&text)
-                        } else {
-                            self.library.search_commit(&text)
+                        match self.view {
+                            View::Collection => self.collection.search_commit(&text),
+                            View::Assignments => self.assignments.search_commit(&text),
+                            _ => self.library.search_commit(&text),
                         }
                     }
                     cmdline::Kind::Prompt(p) => self.answer_prompt(p.kind, text),
@@ -655,6 +695,13 @@ impl App {
                 self.decks.clone_deck(*deck, name)
             }
             PromptKind::ConfirmDelete { id } => self.decks.delete(id),
+            PromptKind::CollectionEntry => self.collection.enter(&text),
+            PromptKind::NewBox if !text.is_empty() => self.assignments.create_box(text),
+            PromptKind::RenameBox { id } if !text.is_empty() => {
+                self.assignments.rename_box(id, text)
+            }
+            PromptKind::NewBox | PromptKind::RenameBox { .. } => Cmd::None,
+            PromptKind::ConfirmDeleteBox { id } => self.assignments.delete_box(id),
         }
     }
 
@@ -820,16 +867,33 @@ impl App {
                 ViewName::Decks => View::Decks,
                 ViewName::Analysis => View::Analysis,
                 ViewName::Collection => View::Collection,
+                ViewName::Assignments => View::Assignments,
             }),
+            Command::Link(_) | Command::Unlink if self.view != View::Assignments => {
+                Cmd::error("Pick a box in Assignments (%) first, then :link {deck}")
+            }
+            Command::Link(name) => match self.decks.find(&name) {
+                Ok(deck) => self.assignments.link(Some(&deck)),
+                Err(e) => Cmd::error(e),
+            },
+            Command::Unlink => self.assignments.link(None),
             Command::Search(text) => {
                 self.view = View::Library;
                 self.library.search_commit(&text)
             }
             Command::NoHlSearch => self.library.nohlsearch(),
+            Command::Filter if self.view == View::Collection => {
+                self.collection.open_filter_picker()
+            }
+            Command::Filter if self.view == View::Assignments => {
+                self.assignments.open_filter_picker()
+            }
             Command::Filter => {
                 self.view = View::Library;
                 self.library.open_filter_picker()
             }
+            Command::NoFilter if self.view == View::Collection => self.collection.clear_filters(),
+            Command::NoFilter if self.view == View::Assignments => self.assignments.clear_filters(),
             Command::NoFilter => {
                 self.view = View::Library;
                 self.library.clear_filters()
@@ -917,7 +981,9 @@ impl App {
                 _ => Mode::Command,
             },
             None if (self.view == View::Library && self.library.capturing())
-                || (self.view == View::Decks && self.decks.capturing()) =>
+                || (self.view == View::Decks && self.decks.capturing())
+                || (self.view == View::Collection && self.collection.capturing())
+                || (self.view == View::Assignments && self.assignments.capturing()) =>
             {
                 Mode::Picker
             }
@@ -954,6 +1020,7 @@ impl App {
             View::Decks => self.decks.render(frame, body),
             View::Analysis => self.analysis.render(frame, body),
             View::Collection => self.collection.render(frame, body),
+            View::Assignments => self.assignments.render(frame, body),
         }
         self.render_statusline(frame, status);
 
@@ -1049,6 +1116,13 @@ impl App {
             View::Decks => Vec::new(),
             View::Analysis => self.active_deck.iter().map(|d| d.name.clone()).collect(),
             View::Collection => self.collection.crumbs(),
+            View::Assignments => {
+                let mut c = self.assignments.crumbs();
+                if self.assignments.focus() == assignments::Focus::Boxes {
+                    c.insert(0, "boxes".into());
+                }
+                c
+            }
         };
         for (i, c) in crumbs.into_iter().enumerate() {
             let sep = if i == 0 { "  " } else { " › " };
@@ -1071,6 +1145,7 @@ impl App {
             View::Decks => Some(self.decks.ruler()),
             View::Analysis => None,
             View::Collection => Some(self.collection.ruler()),
+            View::Assignments => Some(self.assignments.ruler()),
         };
         if let Some((cursor, top, height, total)) = ruler.filter(|r| r.3 > 0) {
             right.push(Span::styled(

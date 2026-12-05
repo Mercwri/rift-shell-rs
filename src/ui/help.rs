@@ -63,8 +63,26 @@ const COLLECTION: Section = (
         ("a + C-a", "own one more (4a: four)"),
         ("x - C-x", "own one fewer"),
         ("/", "search by name or code"),
+        ("f C", "filter picker / clear filters"),
+        ("i", "quick entry: 42 42a 42x3 -42"),
         ("m", "only the open deck's cards to get"),
         ("o", "only cards owned"),
+    ],
+);
+
+const ASSIGNMENTS: Section = (
+    "Assignments",
+    &[
+        ("h l ⏎", "focus boxes / cards"),
+        ("n r", "new box / rename"),
+        ("D", "delete box (cards unassigned)"),
+        ("L", ":link the box to a deck"),
+        ("F", "fill the box from its deck"),
+        ("a + C-a", "put a copy in the box (4a)"),
+        ("x - C-x", "take a copy out"),
+        ("o", "every owned card / the box's"),
+        ("m", "only the deck's cards missing"),
+        ("/ f C", "search / filter / clear"),
     ],
 );
 
@@ -75,7 +93,7 @@ const GLOBAL: Section = (
         ("?", "this help"),
         ("Tab S-Tab", "next / previous view"),
         ("gt gT", "next / previous view"),
-        ("! @ # $", "library / decks / analysis / collection"),
+        ("! @ # $ %", "library … collection / boxes"),
         ("u C-r", "undo / redo a deck change"),
         ("ZZ C-c", "quit"),
     ],
@@ -101,7 +119,8 @@ const COMMANDS: Section = (
         (":champion Jinx", "a champion's cards"),
         (":importcards", "load the card data"),
         (":updatecards", "fetch the latest from Riot"),
-        (":push / :pull", "sync decks with Cloudflare D1"),
+        (":link {deck}", "the deck a box holds"),
+        (":push / :pull", "sync with Cloudflare D1"),
     ],
 );
 
@@ -111,10 +130,11 @@ pub fn render(frame: &mut Frame, area: Rect, view: View) {
         View::Decks => DECKS,
         View::Analysis => ANALYSIS,
         View::Collection => COLLECTION,
+        View::Assignments => ASSIGNMENTS,
     };
     let mut sections = vec![first];
     sections.extend(
-        [LIBRARY, DECKS, ANALYSIS, COLLECTION]
+        [LIBRARY, DECKS, ANALYSIS, COLLECTION, ASSIGNMENTS]
             .into_iter()
             .filter(|s| s.0 != first.0),
     );

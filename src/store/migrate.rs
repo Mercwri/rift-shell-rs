@@ -22,6 +22,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "004_collection.sql",
         include_str!("migrations/004_collection.sql"),
     ),
+    ("005_boxes.sql", include_str!("migrations/005_boxes.sql")),
 ];
 
 const CREATE_MIGRATION_TABLE: &str = "

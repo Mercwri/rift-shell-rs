@@ -858,3 +858,133 @@ fn collection_tracks_cards_and_what_a_deck_needs() {
     assert!(s.contains("5 copies · 1 cards"), "{s}");
     let _ = std::fs::remove_file(db);
 }
+
+#[test]
+fn collection_filters_and_quick_entry() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.key("$");
+
+    // f picks Origins (the first set); only its printings list.
+    d.key("f").key("l").key("l").key("l").key(" ").key("enter");
+    assert!(d.status().contains("OGN"), "{}", d.status());
+    let s = d.show("collection filtered to OGN");
+    assert!(s.contains("OGN-001/298") && !s.contains("SFD-001"), "{s}");
+
+    // Quick entry: collector numbers within the set, as printed.
+    d.key("i").typed("1 42x4 42a").key("enter");
+    let line = d.cmdline();
+    assert!(
+        line.contains("Own Blazing Scorcher (1), Calm Rune (4), Calm Rune (1)"),
+        "{line}"
+    );
+    assert!(line.contains("Add (OGN)"), "the prompt stays open: {line}");
+    // A mistake changes nothing and comes back to fix.
+    d.typed("7 nope").key("enter");
+    assert!(
+        d.cmdline().contains("Not a card number: nope"),
+        "{}",
+        d.cmdline()
+    );
+    d.key("ctrl+u").typed("-1 sfd-42").key("enter");
+    assert!(
+        d.cmdline().contains("Blazing Scorcher (0), Brutalizer (1)"),
+        "{}",
+        d.cmdline()
+    );
+    d.key("enter");
+    assert!(d.cmdline().contains("Quick entry done"), "{}", d.cmdline());
+    let s = d.show("after quick entry");
+    assert!(s.contains("6 copies · 2 cards"), "{s}");
+
+    // C clears the filter; every set lists again.
+    d.key("C");
+    assert!(!d.status().contains("OGN"), "{}", d.status());
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn storage_boxes_hold_owned_cards() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    // Own 8 Calm Runes and 3 Defy (OGN-045); import the Vex deck, which
+    // uses 6 Calm Runes and 3 Defy.
+    d.key("$")
+        .key("i")
+        .typed("ogn-42x8 ogn-45x3")
+        .key("enter")
+        .key("enter");
+    d.ex("import tests/fixtures/vex.txt");
+
+    // A new box, linked to the deck.
+    d.key("%");
+    assert_eq!(d.app.active_view(), View::Assignments);
+    let s = d.show("no boxes yet");
+    assert!(s.contains("Unassigned") && s.contains("n: new box"), "{s}");
+    d.key("n").typed("Vex box").key("enter");
+    assert!(
+        d.cmdline().contains("Created box \"Vex box\""),
+        "{}",
+        d.cmdline()
+    );
+    d.key("L").typed("vex").key("enter");
+    assert!(
+        d.cmdline().contains("\"Vex box\" holds \"vex\""),
+        "{}",
+        d.cmdline()
+    );
+    let s = d.show("an empty box for the Vex deck");
+    assert!(s.contains("Vex box → vex"), "{s}");
+    assert!(s.contains("holds vex: 0 of 66 cards, 66 missing"), "{s}");
+
+    // F fills it from the free copies: 6 runes and 3 Defy.
+    d.key("F");
+    assert!(
+        d.cmdline().contains("Moved 9 cards into \"Vex box\""),
+        "{}",
+        d.cmdline()
+    );
+    let s = d.show("filled");
+    assert!(s.contains("holds vex: 9 of 66 cards, 57 missing"), "{s}");
+
+    // A second box takes what's left, and no more.
+    d.key("h").key("n").typed("Binder").key("enter");
+    d.key("o").key("l");
+    let s = d.show("binder, every owned card listed");
+    assert!(s.contains("Calm Rune"), "{s}");
+    d.key("/").typed("Calm Rune").key("enter");
+    d.key("3").key("a");
+    assert!(
+        d.cmdline().contains("2× Calm Rune in \"Binder\""),
+        "{}",
+        d.cmdline()
+    );
+    d.key("a");
+    assert!(
+        d.cmdline().contains("No free copies of Calm Rune"),
+        "{}",
+        d.cmdline()
+    );
+
+    // The collection shows them boxed, and won't drop below that.
+    d.key("$").key("/").typed("Calm Rune").key("enter");
+    let s = d.show("collection with boxed copies");
+    let calm = s.lines().find(|l| l.contains("OGN-042/298")).unwrap();
+    assert!(calm.contains("8   8"), "own 8, 8 boxed: {calm}");
+    d.key("x");
+    assert!(d.cmdline().contains("are in boxes"), "{}", d.cmdline());
+
+    // Deleting the binder frees its copies; restarting keeps the rest.
+    d.key("%").key("h").key("D").key("y");
+    assert!(
+        d.cmdline().contains("its cards are unassigned"),
+        "{}",
+        d.cmdline()
+    );
+    let mut d2 = Driver::new(&db);
+    d2.key("%").key("j");
+    let s = d2.show("after restart");
+    assert!(s.contains("Vex box") && !s.contains("Binder"), "{s}");
+    assert!(s.contains("9 in box"), "{s}");
+    let _ = std::fs::remove_file(db);
+}

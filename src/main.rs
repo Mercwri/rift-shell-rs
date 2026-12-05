@@ -208,8 +208,11 @@ fn sync_status() -> anyhow::Result<()> {
                 Some(n) => format!("{n} owned printings"),
                 None => "no collection".to_string(),
             };
+            let boxes = r
+                .boxes
+                .map_or("no boxes".to_string(), |n| format!("{n} boxes"));
             println!(
-                "Remote:   {} decks, {owned}, pushed {} ({behind})",
+                "Remote:   {} decks, {owned}, {boxes}, pushed {} ({behind})",
                 r.decks, r.pushed_at
             );
         }
@@ -220,9 +223,10 @@ fn sync_status() -> anyhow::Result<()> {
         Some(false) => "unchanged since the last sync",
     };
     println!(
-        "Local:    {} decks, {} owned printings, {state}",
+        "Local:    {} decks, {} owned printings, {} boxes, {state}",
         local.decks.len(),
-        local.collection.len()
+        local.collection.len(),
+        local.boxes.len()
     );
     Ok(())
 }

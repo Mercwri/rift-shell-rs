@@ -3,7 +3,7 @@
 
 pub mod art;
 mod detail;
-mod filter;
+pub mod filter;
 mod render;
 
 use std::cell::{Cell, RefCell};

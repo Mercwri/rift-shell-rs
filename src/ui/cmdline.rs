@@ -74,6 +74,13 @@ impl CmdLine {
         }
     }
 
+    /// Starts the line with `text`, the cursor after it.
+    pub fn with_text(mut self, text: &str) -> Self {
+        self.text = text.chars().collect();
+        self.cursor = self.text.len();
+        self
+    }
+
     pub fn text(&self) -> String {
         self.text.iter().collect()
     }
