@@ -170,6 +170,7 @@ impl Model {
             ExportKind::Clip => {
                 export::copy_to_clipboard_cmd(list(), "Decklist copied to the clipboard")
             }
+            ExportKind::Code => export::copy_deck_code_cmd(deck),
             ExportKind::Png => shareimage::export_image_cmd(
                 deck.clone(),
                 self.store.clone(),
@@ -178,8 +179,11 @@ impl Model {
         }
     }
 
-    /// `:import {file}`: a decklist file.
+    /// `:import {file}`: a decklist file, or `:import {code}`, a deck code.
     pub fn import(&self, arg: &str) -> Cmd {
+        if crate::models::deckcode::looks_like_code(arg) && !std::path::Path::new(arg).exists() {
+            return import::import_code_cmd(self.store.clone(), arg.trim().to_string());
+        }
         import::import_deck_cmd(self.store.clone(), arg.to_string())
     }
 
@@ -187,7 +191,7 @@ impl Model {
         let files = txt_files();
         let mut items = vec![(
             "From clipboard".to_string(),
-            "a copied decklist".to_string(),
+            "a copied decklist or deck code".to_string(),
         )];
         items.extend(files.iter().map(|f| (f.clone(), String::new())));
         self.menu = Some(Menu::Import {

@@ -1,9 +1,10 @@
-//! Importing decks from decklist files and the clipboard.
+//! Importing decks from decklist files, deck codes and the clipboard.
 
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
 
+use crate::models::deckcode::{self, CodeDeck};
 use crate::models::{Board, Deck, RUNE_DECK_SIZE, legend, settle_champion};
 use crate::store::{SharedStore, Store};
 use crate::ui::decks::export::read_clipboard;
@@ -141,6 +142,39 @@ fn looks_like_code(s: &str) -> bool {
         && rest.chars().any(|c| c.is_ascii_digit())
 }
 
+/// A deck code's cards as decklist lines. The champion's copy, which the
+/// code counts in the main deck, becomes its champion line.
+pub fn code_lines(code: &CodeDeck) -> Vec<Line> {
+    let mut out: Vec<Line> = Vec::new();
+    let champion = code.champion.as_ref().map(|c| c.code());
+    if let Some(c) = &champion {
+        out.push((1, CardRef::Code(c.clone()), Board::Champion));
+    }
+    for (card, n) in &code.main {
+        let code = card.code();
+        let n = *n as i32 - i32::from(champion.as_ref() == Some(&code));
+        if n > 0 {
+            out.push((n, CardRef::Code(code), Board::Main));
+        }
+    }
+    for (card, n) in &code.sideboard {
+        out.push((*n as i32, CardRef::Code(card.code()), Board::Sideboard));
+    }
+    out
+}
+
+/// Parses a decklist, or decodes a deck code.
+fn deck_lines(text: &str) -> Result<Vec<Line>> {
+    if deckcode::looks_like_code(text) {
+        let code = deckcode::decode(text).context("deck code")?;
+        if code.main.is_empty() {
+            bail!("the deck code holds no cards");
+        }
+        return Ok(code_lines(&code));
+    }
+    parse_deck_text(text)
+}
+
 /// Turns parsed lines into a deck's cards, looking codes and names up in
 /// the card data. Unknown codes are kept as written (the card data may not
 /// be imported yet); unknown names are an error. Repeated cards are merged.
@@ -180,12 +214,13 @@ pub fn resolve(store: &Store, lines: Vec<Line>) -> Result<Deck> {
     Ok(deck)
 }
 
-/// Parses, resolves and saves a decklist, returning the deck's name.
+/// Parses (or decodes), resolves and saves a decklist or deck code,
+/// returning the deck's name.
 /// Without a `name`, the deck is named after its legend. A deck without a
 /// chosen champion gets one from its champion units.
 fn import_text(store: SharedStore, name: Option<String>, text: Result<String>) -> Msg {
     let result = (|| -> Result<String> {
-        let lines = parse_deck_text(&text?)?;
+        let lines = deck_lines(&text?)?;
         let mut store = store.lock();
         let mut deck = resolve(&store, lines)?;
         let cards = store.get_cards_by_code_map(&deck.unique_codes())?;
@@ -213,6 +248,11 @@ pub fn import_deck_cmd(store: SharedStore, path: String) -> Cmd {
             std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()));
         import_text(store, Some(name), text)
     })
+}
+
+/// `:import {code}`: a deck code, named after its legend.
+pub fn import_code_cmd(store: SharedStore, code: String) -> Cmd {
+    Cmd::task(move || import_text(store, None, Ok(code)))
 }
 
 pub fn import_clipboard_cmd(store: SharedStore) -> Cmd {

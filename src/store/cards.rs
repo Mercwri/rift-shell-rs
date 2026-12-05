@@ -185,13 +185,17 @@ impl Store {
     }
 
     /// The stored code matching `code` ignoring case, e.g. "ogn-007A/298"
-    /// finds "OGN-007a/298".
+    /// finds "OGN-007a/298". A code without the set size, as deck codes
+    /// write them, matches too: "OGN-007a" finds "OGN-007a/298".
     pub fn find_card_code(&self, code: &str) -> Result<Option<String>> {
         self.conn
             .query_row(
-                "SELECT card_code FROM cards WHERE card_code = ? COLLATE NOCASE \
-                 ORDER BY card_code = ? DESC LIMIT 1",
-                [code, code],
+                "SELECT card_code FROM cards WHERE card_code = ?1 COLLATE NOCASE \
+                 OR (instr(?1, '/') = 0 \
+                     AND substr(card_code, 1, instr(card_code || '/', '/') - 1) = ?1 \
+                         COLLATE NOCASE) \
+                 ORDER BY card_code = ?1 DESC, card_code = ?1 COLLATE NOCASE DESC LIMIT 1",
+                [code],
                 |r| r.get(0),
             )
             .optional()

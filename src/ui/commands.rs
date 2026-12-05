@@ -77,7 +77,7 @@ const SPECS: &[Spec] = &[
         "export",
         3,
         Arg::Export,
-        "[txt|clip|png]",
+        "[txt|clip|png|code]",
         "Export the open deck",
     ),
     spec(
@@ -216,6 +216,7 @@ pub enum ExportKind {
     Txt,
     Clip,
     Png,
+    Code,
 }
 
 pub const EXPORT_KINDS: &[(ExportKind, &str, &str)] = &[
@@ -230,6 +231,11 @@ pub const EXPORT_KINDS: &[(ExportKind, &str, &str)] = &[
         "Copy the decklist to the clipboard",
     ),
     (ExportKind::Png, "png", "Save a deck image .png"),
+    (
+        ExportKind::Code,
+        "code",
+        "Copy the deck code to the clipboard",
+    ),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -414,7 +420,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
                     .iter()
                     .find(|(_, n, _)| *n == r)
                     .map(|(k, _, _)| *k)
-                    .ok_or_else(|| format!("Unknown export format: {r} (txt, clip, png)"))?,
+                    .ok_or_else(|| format!("Unknown export format: {r} (txt, clip, png, code)"))?,
             ),
         }),
         "importcards" => Command::ImportCards(rest.to_string()),
@@ -717,7 +723,12 @@ mod tests {
         let (start, c) = complete("tag Bandle C", &src);
         assert_eq!((start, c[0].0.as_str()), (4, "Bandle City"));
         let (_, c) = complete("export ", &src);
-        assert_eq!(c.len(), 3);
+        let names: Vec<&str> = c.iter().map(|x| x.0.as_str()).collect();
+        assert_eq!(names, ["txt", "clip", "png", "code"]);
+        assert_eq!(
+            parse("export code"),
+            Ok(Command::Export(Some(ExportKind::Code)))
+        );
         // Every command parses by its full name (arguments aside).
         for s in SPECS {
             let line = if s.arg == Arg::None {

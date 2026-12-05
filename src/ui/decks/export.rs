@@ -110,6 +110,22 @@ pub fn copy_to_clipboard_cmd(text: String, note: &'static str) -> Cmd {
     })
 }
 
+/// Copies `deck`'s deck code to the clipboard. If the clipboard can't be
+/// reached, the message shows the code instead.
+pub fn copy_deck_code_cmd(deck: &Deck) -> Cmd {
+    let code = crate::models::deckcode::CodeDeck::of(deck)
+        .and_then(|c| crate::models::deckcode::encode(&c));
+    Cmd::task(move || {
+        let result = code.and_then(|code| match write_clipboard(code.clone()) {
+            Ok(()) => Ok(ExportOutcome::Copied(format!(
+                "Deck code copied to the clipboard: {code}"
+            ))),
+            Err(e) => Err(anyhow!("clipboard: {e}; the deck code is {code}")),
+        });
+        Msg::Exported(result.map_err(err_string))
+    })
+}
+
 /// A filesystem-safe, lowercase, hyphenated version of a deck name.
 pub fn sanitize_filename(name: &str) -> String {
     let mut out = String::new();

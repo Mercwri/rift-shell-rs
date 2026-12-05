@@ -1057,3 +1057,50 @@ fn analysis_stacks_curves_by_domain() {
     );
     let _ = std::fs::remove_file(db);
 }
+
+#[test]
+fn imports_and_encodes_deck_codes() {
+    use rift_shell::models::deckcode::{self, CodeDeck};
+    // The Vex deck's code, from another deck builder.
+    const VEX: &str = "CMAAAAAAAAAACAQAAAVKMAIAAACAEAAAFWYACAIDACIQCAYFAAVSYYYBAYAGWAYBAMAIKAICAQADLEIBAEDAA2QFAUAAAOSDVEA2YANAAIAQGABVAYCAAKUAAGBQDEYBSYA4CAIBAUAHEAQGACOQDIYBAAAQEBIAEUUAIAIAACUQCAIDAAWQEBAAHSAACAQGAAUWKAIEACLAC";
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+
+    // Named after its legend; the same deck as the decklist.
+    d.ex(&format!("import {VEX}"));
+    assert!(
+        d.cmdline().contains("Imported \"Vex, Gloomist\""),
+        "{}",
+        d.cmdline()
+    );
+    d.ex("import tests/fixtures/vex.txt");
+    let store = Store::open(&db).unwrap();
+    let decks = store.list_decks().unwrap();
+    let by_name = |n: &str| decks.iter().find(|x| x.name == n).unwrap().clone();
+    let (from_code, from_list) = (by_name("Vex, Gloomist"), by_name("vex"));
+    assert_eq!(from_code.champion, from_list.champion);
+    let sorted = |mut v: Vec<rift_shell::models::DeckEntry>| {
+        v.sort_by(|a, b| a.card_code.cmp(&b.card_code));
+        v
+    };
+    assert_eq!(
+        sorted(from_code.entries.clone()),
+        sorted(from_list.entries.clone())
+    );
+    assert_eq!(
+        sorted(from_code.sideboard.clone()),
+        sorted(from_list.sideboard.clone())
+    );
+
+    // Legal, and it encodes back to the same code.
+    d.ex("e Vex, Gloomist").key("#");
+    let s = d.show("deck from a code");
+    assert!(s.contains("40/40") && s.contains("✓ Legal deck"), "{s}");
+    let code = deckcode::encode(&CodeDeck::of(&from_code).unwrap()).unwrap();
+    assert_eq!(code, VEX);
+
+    // A broken code says so.
+    d.ex("import CMAAAAAAAAAACAQAAAVKMAIAAACAEAAAFWYA");
+    assert!(d.cmdline().contains("deck code"), "{}", d.cmdline());
+    let _ = std::fs::remove_file(db);
+}

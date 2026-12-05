@@ -13,7 +13,7 @@ The interface follows Neovim conventions: a tabline, split windows with winbars,
 - **Chosen champion**: the copy of a champion unit matching the legend that starts the game set aside. It counts toward the 40 and the copy limit but is kept apart: its own group, its own decklist section, and never drawn in sample hands. A matching champion unit becomes the chosen champion when there isn't one (including when you add the legend afterwards); other champion units are ordinary units.
 - **Sideboard**: `s` adds a card to the sideboard and `S` removes one. A sideboard holds up to 10 main deck cards; they count toward the copy limit and must fit the legend's domains, but aren't part of the deck's size, curve or hands.
 - **Deck rules**: a card that would break a rule (a 4th copy, a second legend, an off-domain card, another champion's signature card, a 13th rune…) isn't added, and the command line says why.
-- **Decks**: create, rename, clone, delete, import (a decklist file or the clipboard) and export (`.txt`, clipboard, or a PNG image).
+- **Decks**: create, rename, clone, delete, import (a decklist file, a deck code, or either from the clipboard) and export (`.txt`, clipboard, a PNG image, or a deck code).
 - **Collection**: every printing with the copies you own, in one pane; `a`/`x` add and remove copies (`4a` adds four). With a deck open, each card the deck uses shows how many it needs and how many you're short, counted by name so any printing you own counts, and a summary line totals what's left to get; `m` lists just those cards. `f` narrows it with the library's filter picker, and quick entry (`i`) takes collector numbers as printed (`42`, `42a`, `300*`, `42x3`), so going through a set is a matter of typing numbers.
 - **Assignments**: storage boxes (deck boxes, binders, any container) that track where your copies physically are. Boxes hold only copies you own and haven't put in another box, with no limit on size; an empty box is fine. A box can be linked to the deck it holds, then shows what the deck still needs from it, and `F` fills it from your free copies.
 - **Analysis**: the main deck's cards by domain and its energy curve with each domain's cards stacked as its symbol in its colour (`■■` Calm, `★★` Chaos, so they read without colour; cards of two domains as `◈◈` Multi), the same curve for units, spells and gear with their averages, the power curve (power symbols against runes per domain), legality, the legend/champion/signature line-up, the hypergeometric odds of opening with a unit of 2 energy or less (at least one, at least one after a mulligan of 2, and each number of them), and sample opening hands with energy, power and might in columns and those early units marked `▶`. The PNG export keeps its energy × type and power × type grids.
@@ -181,8 +181,8 @@ Commands can be abbreviated as in Vim (`:e`, `:w`, `:q`), and Up/Down recall ear
 | `:clo[se]` | Close the open deck |
 | `:w[rite]` / `:q[uit]` / `:wq` / `:x` | Save the open deck / quit |
 | `:ren[ame] {name}` / `:cl[one] [name]` | Rename / copy the open deck |
-| `:im[port] [file]` | Import a decklist; with no argument, pick a `.txt` file here or the clipboard |
-| `:exp[ort] [txt\|clip\|png]` | Export the open deck; with no argument, pick a format |
+| `:im[port] [file\|code]` | Import a decklist file or a deck code; with no argument, pick a `.txt` file here or the clipboard (a decklist or a code) |
+| `:exp[ort] [txt\|clip\|png\|code]` | Export the open deck; with no argument, pick a format |
 | `:importc[ards] [path]` | Load card data |
 | `:lib[rary]` / `:deck[s]` / `:ana[lysis]` / `:coll[ection]` / `:assign[ments]` (`:boxes`) | Switch view |
 | `:link {deck}` / `:unl[ink]` | Link the selected box to a deck / unlink it |
@@ -225,6 +225,12 @@ Exports and imports use one `<qty> <code> <name>` line per card, under a `#` hea
 
 Imports also accept `<qty> <name>` lines (resolved to the card's standard printing, with `", "` or `" - "` between name and subtitle), `3x` quantities, and section headers ending in `:`, as other deck builders write them. Codes match case-insensitively. A `Champion` section sets the chosen champion and a `Sideboard` section fills the sideboard; without a champion section, one is chosen from the deck's champion units.
 
+## Deck codes
+
+Riftbound decks are shared as deck codes: one string such as `CMAAAAAAAAAACAQAAAVKMAIAAACAEAAA…`. `:import {code}` (or `i` with a code on the clipboard) imports one, named after its legend, and `:export code` copies the open deck's code to the clipboard (if there's no clipboard, the message shows the code).
+
+The format is [Piltover Archive's](https://www.npmjs.com/package/@piltoverarchive/riftbound-deck-codes), used by other deck builders, which adapts Riot's Legends of Runeterra deck codes: base32 of a header byte, then each card count's cards grouped by set and variant, the sideboard, and the chosen champion. rift-shell reads versions 1 to 6 and writes the oldest version that holds the deck, so its codes match the reference library's. Sets known to deck codes are OGN, OGS, ARC, SFD, UNL, VEN and RAD; a code using a newer set says so.
+
 ## Card data
 
 `data/cards.json` is a snapshot of [Riot's public card gallery](https://playriftbound.com/en-us/card-gallery/), fetched by rift-shell itself (`src/gallery.rs`; `rift-shell update-cards` refreshes it). It holds one record per printing, normalized but otherwise as Riot has it. Fetching is defensive: it retries, and refuses a malformed or repeated page, conflicting records, a total that changes mid-fetch, a result much smaller than before, or a missing set, leaving the old data in place. A card the gallery stops listing is kept: SFD-054 Jax - Unmatched dropped out of the feed in December 2026.
@@ -242,7 +248,7 @@ Riot's gallery has errors, which rift-shell works around when the data is loaded
 | Path | Contents |
 |------|----------|
 | `src/gallery.rs` | Fetching the card data from Riot's card gallery |
-| `src/models/` | Cards, the card data snapshot and its corrections, decks, filters, the deck rules, the collection and storage boxes |
+| `src/models/` | Cards, the card data snapshot and its corrections, decks, deck codes, filters, the deck rules, the collection and storage boxes |
 | `src/store/` | SQLite store (`rusqlite`), embedded migrations, card data importer |
 | `src/sync.rs` | Syncing decks, the collection and boxes with Cloudflare D1 over its REST API |
 | `src/stats.rs` | Energy curves by domain, power and runes by domain, opening-hand odds, sample hands |

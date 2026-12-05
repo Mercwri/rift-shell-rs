@@ -6,6 +6,7 @@ mod card;
 mod collection;
 mod corrections;
 mod deck;
+pub mod deckcode;
 mod filter;
 mod rules;
 
