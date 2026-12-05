@@ -25,10 +25,10 @@ pub enum Msg {
     Prompt(Prompt),
     /// `:importcards` finished.
     CardsImported(MsgResult<usize>),
-    /// `:push` (`pulled` false) or `:pull` finished: decks and entries moved.
+    /// `:push` (`pulled` false) or `:pull` finished: what moved.
     Synced {
         pulled: bool,
-        result: MsgResult<(usize, usize)>,
+        result: MsgResult<crate::sync::Report>,
     },
     /// Every card tag and champion, for completing `:tag` and `:champion`.
     NamesLoaded {

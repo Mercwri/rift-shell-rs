@@ -169,17 +169,11 @@ fn sync_transfer(push: bool, force: bool) -> anyhow::Result<()> {
     let mut remote = config.remote();
     if push {
         let r = sync::push(&store, &mut remote, force)?;
-        eprintln!(
-            "Pushed {} decks ({} entries) to \"{}\"",
-            r.decks, r.entries, config.database_name
-        );
+        eprintln!("Pushed {r} to \"{}\"", config.database_name);
     } else {
         let backup = sync::backup_path();
         let r = sync::pull(&store, &mut remote, force, backup.as_deref())?;
-        eprintln!(
-            "Pulled {} decks ({} entries) from \"{}\"",
-            r.decks, r.entries, config.database_name
-        );
+        eprintln!("Pulled {r} from \"{}\"", config.database_name);
         if let Some(b) = backup {
             eprintln!("The previous database is backed up at {}", b.display());
         }
@@ -197,7 +191,7 @@ fn sync_status() -> anyhow::Result<()> {
         config.database_name, config.database_id, config.account_id
     );
     let store = SharedStore::new(Store::new()?);
-    let local = store.lock().deck_data()?.decks.len();
+    let local = store.lock().sync_data()?;
     let synced = sync::synced_version(&store)?;
     let changed = sync::local_changed(&store)?;
     match sync::remote_state(&mut config.remote())? {
@@ -210,8 +204,12 @@ fn sync_status() -> anyhow::Result<()> {
             } else {
                 "another machine pushed since; pull to catch up"
             };
+            let owned = match r.owned {
+                Some(n) => format!("{n} owned printings"),
+                None => "no collection".to_string(),
+            };
             println!(
-                "Remote:   {} decks, pushed {} ({behind})",
+                "Remote:   {} decks, {owned}, pushed {} ({behind})",
                 r.decks, r.pushed_at
             );
         }
@@ -221,7 +219,11 @@ fn sync_status() -> anyhow::Result<()> {
         Some(true) => "changed since the last sync",
         Some(false) => "unchanged since the last sync",
     };
-    println!("Local:    {local} decks, {state}");
+    println!(
+        "Local:    {} decks, {} owned printings, {state}",
+        local.decks.len(),
+        local.collection.len()
+    );
     Ok(())
 }
 

@@ -171,11 +171,11 @@ impl App {
             Msg::Synced { result: Err(e), .. } => Cmd::error(format!("Sync failed: {e}")),
             Msg::Synced {
                 pulled: false,
-                result: Ok((decks, entries)),
-            } => Cmd::echo(format!("Pushed {decks} decks ({entries} entries)")),
+                result: Ok(report),
+            } => Cmd::echo(format!("Pushed {report}")),
             Msg::Synced {
                 pulled: true,
-                result: Ok((decks, entries)),
+                result: Ok(report),
             } => {
                 // The open deck may have changed or gone: drop it and its
                 // undo history, then reopen it from the pulled decks.
@@ -184,10 +184,12 @@ impl App {
                 self.undo.clear();
                 self.redo.clear();
                 self.decks.set_active(None);
+                self.collection.set_deck(None);
                 self.library
                     .set_diagnostics(Default::default(), Problems::default());
                 Cmd::batch([
-                    Cmd::echo(format!("Pulled {decks} decks ({entries} entries)")),
+                    Cmd::echo(format!("Pulled {report}")),
+                    self.collection.load(),
                     self.library.set_active_deck(None),
                     self.analysis.set_deck(None),
                     self.decks.reload_session(),
@@ -667,9 +669,9 @@ impl App {
         let name = config.database_name.clone();
         Cmd::batch([
             Cmd::echo(if pull {
-                format!("Pulling decks from \"{name}\"…")
+                format!("Pulling decks and collection from \"{name}\"…")
             } else {
-                format!("Pushing decks to \"{name}\"…")
+                format!("Pushing decks and collection to \"{name}\"…")
             }),
             Cmd::task(move || {
                 let mut remote = config.remote();
@@ -678,7 +680,7 @@ impl App {
                 } else {
                     sync::push(&store, &mut remote, force)
                 };
-                let result = result.map(|r| (r.decks, r.entries)).map_err(|e| {
+                let result = result.map_err(|e| {
                     let hint = match e.downcast_ref::<sync::Conflict>() {
                         Some(_) if pull => " (:pull! to overwrite them)",
                         Some(_) => " (:push! to overwrite it)",

@@ -48,9 +48,9 @@ To pick up new cards and errata, `:updatecards` fetches the latest card data fro
 
 The database lives in the user data directory: `~/.local/share/rift-shell/` on Linux, `~/Library/Application Support/rift-shell/` on macOS, `%APPDATA%\rift-shell\` on Windows. Card art is downloaded from the URL in the card data as it's first shown, and cached in its `images/` folder.
 
-## Syncing decks with Cloudflare D1
+## Syncing decks and the collection with Cloudflare D1
 
-Decks can be kept in a [Cloudflare D1](https://developers.cloudflare.com/d1/) database and moved between machines. Only decks are synced. Cards come from the card data (`:importcards` on a new machine), and the session (the open deck, the last card file) stays with each machine.
+Decks can be kept in a [Cloudflare D1](https://developers.cloudflare.com/d1/) database and moved between machines, along with the collection (how many of each printing you own). Only decks and the collection are synced. Cards come from the card data (`:importcards` on a new machine), and the session (the open deck, the last card file) stays with each machine.
 
 1. Create the database, e.g. `rift-shell`, in the Cloudflare dashboard (Storage & Databases › D1) or with `wrangler d1 create rift-shell`.
 2. Create an API token at <https://dash.cloudflare.com/profile/api-tokens> with the **Account › D1 › Edit** permission.
@@ -60,16 +60,16 @@ Then:
 
 | Shell | In the app | |
 |-------|------------|---|
-| `rift-shell sync push` | `:push` | Make the database a copy of the local decks |
-| `rift-shell sync pull` | `:pull` | Make the local decks a copy of the database's |
+| `rift-shell sync push` | `:push` | Make the database a copy of the local decks and collection |
+| `rift-shell sync pull` | `:pull` | Make the local decks and collection a copy of the database's |
 | `rift-shell sync status` | | What's connected, and who's ahead |
 
-Sync copies the whole set of decks one way; it doesn't merge. So nothing is lost by accident, each machine remembers which push it last synced with and what its decks looked like then:
+Sync copies the whole set of decks and the collection one way; it doesn't merge. So nothing is lost by accident, each machine remembers which push it last synced with and what its decks and collection looked like then:
 
 - A push is refused if another machine has pushed since: pull first.
-- A pull is refused if the local decks have changed since the last sync (or there are decks here that were never synced): push first.
+- A pull is refused if the local decks or collection have changed since the last sync (or there are decks or owned cards here that were never synced): push first.
 
-`--force` (or `:push!` / `:pull!`) overrides the check. A pull also backs up the whole local database to `rift-shell.pre-pull.db` in the data directory before replacing the decks. A push goes in a single D1 batch request, which D1 runs as one transaction.
+`--force` (or `:push!` / `:pull!`) overrides the check. A pull also backs up the whole local database to `rift-shell.pre-pull.db` in the data directory before replacing the decks and collection. A push goes in a single D1 batch request, which D1 runs as one transaction. A database last pushed by a version of rift-shell that didn't sync the collection has none, so pulling from it empties the local collection; the check above stops that unless the collection is unchanged since the last sync.
 
 ## Keys
 
@@ -218,7 +218,7 @@ Riot's gallery has errors, which rift-shell works around when the data is loaded
 | `src/gallery.rs` | Fetching the card data from Riot's card gallery |
 | `src/models/` | Cards, the card data snapshot and its corrections, decks, filters, and the deck rules |
 | `src/store/` | SQLite store (`rusqlite`), embedded migrations, card data importer |
-| `src/sync.rs` | Syncing decks with Cloudflare D1 over its REST API |
+| `src/sync.rs` | Syncing decks and the collection with Cloudflare D1 over its REST API |
 | `src/stats.rs` | Power and runes by domain, sample hands |
 | `src/ui/app.rs` | The root: views, open deck, undo, tabline, statusline, key chords and counts |
 | `src/ui/cmdline.rs`, `commands.rs` | The command line (editing, history, completion menu) and the ex commands |

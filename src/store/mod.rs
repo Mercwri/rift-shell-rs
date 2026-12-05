@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use anyhow::{Context, Result, anyhow};
 use rusqlite::Connection;
 
-pub use sync::{DeckData, DeckRow, EntryRow};
+pub use sync::{DeckRow, EntryRow, OwnedRow, SyncData};
 
 const APP_NAME: &str = "rift-shell";
 
