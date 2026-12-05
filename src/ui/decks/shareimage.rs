@@ -1,6 +1,11 @@
 //! Renders a deck as a shareable PNG: a grid of card thumbnails with counts,
-//! then energy curve, power curve, power and champion panels mirroring the
-//! analysis screen.
+//! then panels mirroring the analysis screen: the energy curve stacked by
+//! domain, the same for units, spells and gear, the power curve, and the
+//! deck's legend, champion and legality.
+//!
+//! Each domain's part of a chart is filled in its colour with its own
+//! pattern (stripes, dots, hatching), shown in the legends too, so the
+//! charts read without colour.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -15,10 +20,10 @@ use crate::models::{
     Board, Card, Deck, MAIN_DECK_MIN, MAX_SIGNATURE_CARDS, Slot, Zone, chosen_champion, legend,
     validate_deck,
 };
-use crate::stats;
+use crate::stats::{self, CURVE_MAX, DomainCurve, DomainRow, Segment};
 use crate::store::SharedStore;
-use crate::ui::curve::{self, Axis};
 use crate::ui::deckview;
+use crate::ui::domain_chart;
 use crate::ui::library::art::{decode_image, download_art, local_name};
 use crate::ui::msg::{Cmd, ExportOutcome, Msg, err_string};
 use crate::ui::text::truncate;
@@ -52,8 +57,10 @@ const QTY_LABEL_H: i32 = 30;
 const MARGIN: i32 = 28;
 const TITLE_H: i32 = 60;
 const PANEL_GAP: i32 = 20;
-const PANEL_H: i32 = 300;
+const PANEL_H: i32 = 420;
 const PANEL_MIN_W: i32 = 240;
+/// Charts need room for eleven columns of bars.
+const CHART_MIN_W: i32 = 330;
 const PANEL_PAD: i32 = 14;
 
 /// Card aspect ratio: 63×88 mm.
@@ -184,27 +191,184 @@ impl Canvas {
         self.text_centered(x + w / 2, y + h / 2, &truncate(label, 12), face, MUTED);
     }
 
-    fn panel(&mut self, x: i32, y: i32, w: i32, h: i32, title: &str, lines: &[String]) {
+    /// A panel's frame, title and (right-aligned) note; returns the
+    /// content area as (x, y, w, h).
+    fn panel_frame(
+        &mut self,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        title: &str,
+        note: &str,
+    ) -> (i32, i32, i32, i32) {
         self.fill(x, y, x + w, y + h, BG_PANEL);
         self.stroke_rect(x, y, x + w, y + h, BORDER, 2);
 
         let title_face = Face::new(&BOLD, 18.0);
-        let body = Face::new(&MONO, 13.0);
         let ty = y + PANEL_PAD + title_face.ascent();
         self.text(x + PANEL_PAD, ty, title, title_face, HEADER);
+        if !note.is_empty() {
+            let note_face = Face::new(&BOLD, 13.0);
+            let nw = note_face.measure(note);
+            self.text(x + w - PANEL_PAD - nw, ty, note, note_face, MUTED);
+        }
 
         let div_y = ty + title_face.descent() + 10;
         self.fill(x + PANEL_PAD, div_y, x + w - PANEL_PAD, div_y + 1, BORDER);
+        let top = div_y + 10;
+        (
+            x + PANEL_PAD,
+            top,
+            w - PANEL_PAD * 2,
+            y + h - PANEL_PAD - top,
+        )
+    }
 
-        let mut cy = div_y + 10 + body.ascent();
+    fn panel(&mut self, x: i32, y: i32, w: i32, h: i32, title: &str, lines: &[String]) {
+        let (cx, cy, _, ch) = self.panel_frame(x, y, w, h, title, "");
+        let body = Face::new(&MONO, 13.0);
+        let mut ly = cy + body.ascent();
         for line in lines {
-            if cy > y + h - PANEL_PAD {
+            if ly > cy + ch {
                 break;
             }
-            self.text(x + PANEL_PAD, cy, line, body, VALUE);
-            cy += body.line_height();
+            self.text(cx, ly, line, body, VALUE);
+            ly += body.line_height();
         }
     }
+
+    /// Fills a rectangle with `seg`'s colour and its pattern, drawn in a
+    /// darker shade.
+    fn segment_fill(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, seg: &Segment) {
+        let base = segment_rgba(seg);
+        let dark = shade(base, 0.55);
+        let pattern = Pattern::of(seg);
+        let (w, h) = (self.img.width() as i32, self.img.height() as i32);
+        for y in y0.max(0)..y1.min(h) {
+            for x in x0.max(0)..x1.min(w) {
+                let col = if pattern.marks(x - x0, y - y0) {
+                    dark
+                } else {
+                    base
+                };
+                self.img.put_pixel(x as u32, y as u32, col);
+            }
+        }
+    }
+
+    /// A legend swatch and its label; returns the x after it.
+    fn swatch(&mut self, x: i32, baseline: i32, seg: &Segment, label: &str, face: Face) -> i32 {
+        let size = face.ascent();
+        self.segment_fill(x, baseline - size, x + size, baseline, seg);
+        self.text(x + size + 6, baseline, label, face, VALUE);
+        x + size + 6 + face.measure(label) + 16
+    }
+
+    /// `curve` as bars stacked by domain in the box (x, y, w, h): each
+    /// column's count above its bar, the costs underneath.
+    fn stacked_bars(&mut self, x: i32, y: i32, w: i32, h: i32, curve: &DomainCurve) {
+        let count_face = Face::new(&BOLD, 12.0);
+        let axis_face = Face::new(&REGULAR, 11.0);
+        let cols = curve.columns.len() as i32;
+        let col_w = w / cols.max(1);
+        let bar_w = (col_w * 6 / 10).max(4);
+        let axis_y = y + h - axis_face.descent();
+        let floor = axis_y - axis_face.ascent() - 5;
+        let top = y + count_face.ascent() + 4;
+        let max_h = (floor - top).max(1);
+        let peak = curve.peak().max(1);
+        self.fill(x, floor, x + col_w * cols, floor + 1, BORDER);
+        for c in 0..curve.columns.len() {
+            let cx = x + c as i32 * col_w;
+            let label = if c as i32 == CURVE_MAX {
+                format!("{c}+")
+            } else {
+                c.to_string()
+            };
+            self.text_centered(cx + col_w / 2, axis_y, &label, axis_face, MUTED);
+            let n = curve.total(c);
+            if n == 0 {
+                continue;
+            }
+            let bar_h = (n * max_h / peak).max(2);
+            let (bx0, bx1) = (cx + (col_w - bar_w) / 2, cx + (col_w + bar_w) / 2);
+            // Stack from the floor up, each segment its share.
+            let mut below = 0;
+            for (i, k) in curve.columns[c].iter().enumerate() {
+                if *k == 0 {
+                    continue;
+                }
+                let y1 = floor - below * bar_h / n;
+                below += k;
+                let y0 = floor - below * bar_h / n;
+                self.segment_fill(bx0, y0, bx1, y1, &curve.segments[i]);
+            }
+            self.text_centered(
+                cx + col_w / 2,
+                floor - bar_h - 4,
+                &n.to_string(),
+                count_face,
+                TITLE,
+            );
+        }
+    }
+}
+
+/// A domain's fill pattern, so the charts read without colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pattern {
+    Solid,
+    Diagonal,
+    BackDiagonal,
+    Horizontal,
+    Vertical,
+    Dots,
+    Crosshatch,
+    Checker,
+}
+
+impl Pattern {
+    fn of(seg: &Segment) -> Pattern {
+        use crate::models::Domain;
+        match seg {
+            Segment::Domain(Domain::Calm) => Pattern::Solid,
+            Segment::Domain(Domain::Fury) => Pattern::Diagonal,
+            Segment::Domain(Domain::Chaos) => Pattern::BackDiagonal,
+            Segment::Domain(Domain::Body) => Pattern::Horizontal,
+            Segment::Domain(Domain::Mind) => Pattern::Dots,
+            Segment::Domain(Domain::Order) => Pattern::Crosshatch,
+            Segment::Multi => Pattern::Checker,
+            Segment::Colorless | Segment::Domain(_) => Pattern::Vertical,
+        }
+    }
+
+    /// Whether the pattern darkens the pixel at (x, y) within its fill.
+    fn marks(self, x: i32, y: i32) -> bool {
+        const STEP: i32 = 6;
+        match self {
+            Pattern::Solid => false,
+            Pattern::Diagonal => (x + y).rem_euclid(STEP) < 2,
+            Pattern::BackDiagonal => (x - y).rem_euclid(STEP) < 2,
+            Pattern::Horizontal => y.rem_euclid(STEP) < 2,
+            Pattern::Vertical => x.rem_euclid(STEP) < 2,
+            Pattern::Dots => x.rem_euclid(STEP) < 2 && y.rem_euclid(STEP) < 2,
+            Pattern::Crosshatch => (x + y).rem_euclid(STEP) < 1 || (x - y).rem_euclid(STEP) < 1,
+            Pattern::Checker => (x / 4 + y / 4) % 2 == 0,
+        }
+    }
+}
+
+fn segment_rgba(seg: &Segment) -> Rgba<u8> {
+    match domain_chart::color(seg) {
+        ratatui::style::Color::Rgb(r, g, b) => Rgba([r, g, b, 0xff]),
+        _ => VALUE,
+    }
+}
+
+fn shade(c: Rgba<u8>, k: f32) -> Rgba<u8> {
+    let f = |v: u8| (f32::from(v) * k).round() as u8;
+    Rgba([f(c.0[0]), f(c.0[1]), f(c.0[2]), 0xff])
 }
 
 /// Loads full card data for the deck, renders the PNG, and writes it to the
@@ -247,19 +411,16 @@ pub fn render_deck_image(
     let grid_w = cols * cell_w + CELL_GAP;
     let grid_h = rows * cell_h + CELL_GAP;
 
-    let energy_lines = curve_grid_lines(curve::ENERGY, deck, cards);
-    let power_curve_lines = curve_grid_lines(curve::POWER, deck, cards);
-    let power_lines = power_lines(deck, cards);
+    let charts = Charts::of(deck, cards);
     let deck_lines = deck_lines(deck, cards);
 
     let body = Face::new(&MONO, 13.0);
-    let widest = [&energy_lines, &power_curve_lines, &power_lines, &deck_lines]
+    let widest = deck_lines
         .iter()
-        .flat_map(|ls| ls.iter())
         .map(|l| body.measure(l))
         .max()
         .unwrap_or(0);
-    let min_panel_w = (widest + PANEL_PAD * 2).max(PANEL_MIN_W);
+    let min_panel_w = (widest + PANEL_PAD * 2).max(PANEL_MIN_W).max(CHART_MIN_W);
 
     let canvas_w = (grid_w + MARGIN * 2).max(min_panel_w * 4 + PANEL_GAP * 3 + MARGIN * 2);
     let canvas_h = MARGIN + TITLE_H + grid_h + PANEL_GAP + PANEL_H + MARGIN;
@@ -279,7 +440,6 @@ pub fn render_deck_image(
 
     // Card grid
     let grid_top = MARGIN + TITLE_H;
-    let qty_face = Face::new(&MONO, 15.0);
     let empty = Card::default();
     for (i, e) in sorted_entries_for_export(deck, cards).iter().enumerate() {
         let (col, row) = (i as i32 % cols, i as i32 / cols);
@@ -293,37 +453,148 @@ pub fn render_deck_image(
         }
         c.stroke_rect(x, y, x + THUMB_W, y + thumb_h, BORDER, 2);
 
-        // The chosen champion and the sideboard are marked.
-        let label = match e.board {
-            Board::Champion => format!("{} chosen", e.card_code),
-            Board::Main => format!("{} ×{}", e.card_code, e.quantity),
-            Board::Sideboard => format!("SB {} ×{}", e.card_code, e.quantity),
-        };
+        let label = thumb_label(e);
         c.text_centered(
             x + THUMB_W / 2,
             y + thumb_h + QTY_LABEL_H - 10,
             &label,
-            qty_face,
+            label_face(&label),
             VALUE,
         );
     }
 
-    // Bottom panels: energy curve · power curve · power and runes ·
-    // champion and legality
+    // Bottom panels: energy curve · energy curve by type · power curve ·
+    // the deck.
     let panel_y = grid_top + grid_h + PANEL_GAP;
     let panel_w = (canvas_w - MARGIN * 2 - PANEL_GAP * 3) / 4;
-    let panels = [
-        ("Energy curve", &energy_lines),
-        ("Power curve", &power_curve_lines),
-        ("Power and runes", &power_lines),
-        ("Deck", &deck_lines),
-    ];
-    for (i, (title, lines)) in panels.into_iter().enumerate() {
-        let x = MARGIN + i as i32 * (panel_w + PANEL_GAP);
-        c.panel(x, panel_y, panel_w, PANEL_H, title, lines);
-    }
+    let x = |i: i32| MARGIN + i * (panel_w + PANEL_GAP);
+    charts.energy(&mut c, x(0), panel_y, panel_w);
+    charts.by_type(&mut c, x(1), panel_y, panel_w);
+    charts.power(&mut c, x(2), panel_y, panel_w);
+    c.panel(x(3), panel_y, panel_w, PANEL_H, "Deck", &deck_lines);
 
     c.img
+}
+
+/// The analysis view's charts, for drawing.
+struct Charts {
+    energy: DomainCurve,
+    by_type: Vec<(&'static str, DomainCurve)>,
+    domains: Vec<DomainRow>,
+}
+
+impl Charts {
+    fn of(deck: &Deck, cards: &HashMap<String, Card>) -> Charts {
+        use crate::models::CardType;
+        Charts {
+            energy: stats::energy_curve(deck, cards, None),
+            by_type: [
+                ("Units", CardType::Unit),
+                ("Spells", CardType::Spell),
+                ("Gear", CardType::Gear),
+            ]
+            .into_iter()
+            .map(|(name, t)| (name, stats::energy_curve(deck, cards, Some(&t))))
+            .collect(),
+            domains: stats::domain_rows(deck, cards),
+        }
+    }
+
+    /// Cards by domain, then the stacked energy curve.
+    fn energy(&self, c: &mut Canvas, x: i32, y: i32, w: i32) {
+        let avg = domain_chart::average(&self.energy).to_uppercase();
+        let (cx, cy, cw, ch) = c.panel_frame(x, y, w, PANEL_H, "Energy curve", &avg);
+        let face = Face::new(&BOLD, 13.0);
+        let baseline = cy + face.ascent();
+        let mut sx = cx;
+        for (seg, n) in self.energy.by_segment() {
+            sx = c.swatch(sx, baseline, &seg, &format!("{} {n}", seg.label()), face);
+        }
+        let top = baseline + face.descent() + 10;
+        c.stacked_bars(cx, top, cw, cy + ch - top, &self.energy);
+    }
+
+    /// A small stacked curve each for units, spells and gear.
+    fn by_type(&self, c: &mut Canvas, x: i32, y: i32, w: i32) {
+        let cards = format!("{} CARDS", self.energy.cards);
+        let (cx, cy, cw, ch) = c.panel_frame(x, y, w, PANEL_H, "Energy curve by type", &cards);
+        let label = Face::new(&BOLD, 13.0);
+        let note = Face::new(&BOLD, 11.0);
+        let row_h = ch / self.by_type.len().max(1) as i32;
+        for (i, (name, curve)) in self.by_type.iter().enumerate() {
+            let ry = cy + i as i32 * row_h;
+            let baseline = ry + label.ascent();
+            let head = format!("{name}  {}", curve.cards);
+            c.text(cx, baseline, &head, label, HEADER);
+            let avg = domain_chart::average(curve).to_uppercase();
+            c.text(cx + cw - note.measure(&avg), baseline, &avg, note, MUTED);
+            let top = baseline + label.descent() + 2;
+            c.stacked_bars(cx, top, cw, ry + row_h - top - 4, curve);
+        }
+    }
+
+    /// Power symbols by domain as one bar, then each domain's symbols,
+    /// runes and cards that cost power.
+    fn power(&self, c: &mut Canvas, x: i32, y: i32, w: i32) {
+        let runes: i32 = self.domains.iter().map(|r| r.runes).sum();
+        let n = self.domains.len();
+        let note = format!(
+            "{n} DOMAIN{} · {runes} RUNES",
+            if n == 1 { "" } else { "S" }
+        );
+        let (cx, cy, cw, _) = c.panel_frame(x, y, w, PANEL_H, "Power curve", &note);
+        let body = Face::new(&REGULAR, 13.0);
+        let bold = Face::new(&BOLD, 13.0);
+        if self.domains.is_empty() {
+            c.text(cx, cy + body.ascent(), "No legend yet.", body, MUTED);
+            return;
+        }
+        let total: i32 = self.domains.iter().map(|r| r.power_total).sum();
+        let bar_h = 22;
+        if total > 0 {
+            let mut acc = 0;
+            for r in &self.domains {
+                let x0 = cx + acc * cw / total;
+                acc += r.power_total;
+                let x1 = cx + acc * cw / total;
+                c.segment_fill(x0, cy, x1, cy + bar_h, &Segment::Domain(r.domain.clone()));
+            }
+        } else {
+            c.fill(cx, cy, cx + cw, cy + bar_h, BORDER);
+        }
+        let mut ly = cy + bar_h + 16 + bold.ascent();
+        for r in &self.domains {
+            let seg = Segment::Domain(r.domain.clone());
+            c.swatch(cx, ly, &seg, r.domain.as_str(), bold);
+            let figures = format!(
+                "{} symbols   {} runes   {} cards",
+                r.power_total, r.runes, r.power_cards
+            );
+            c.text(cx + cw - body.measure(&figures), ly, &figures, body, VALUE);
+            ly += bold.line_height() + 6;
+        }
+    }
+}
+
+/// A thumbnail's label: the code without the set size, and the copies.
+/// The chosen champion and the sideboard are marked.
+fn thumb_label(e: &Slot) -> String {
+    let code = e.card_code.split('/').next().unwrap_or(&e.card_code);
+    match e.board {
+        Board::Champion => format!("{code} chosen"),
+        Board::Main => format!("{code} ×{}", e.quantity),
+        Board::Sideboard => format!("SB {code} ×{}", e.quantity),
+    }
+}
+
+/// The largest label font (15px down to 10px) that fits `label` within a
+/// thumbnail's width, so neighbouring labels never run together.
+fn label_face(label: &str) -> Face {
+    let mut size = 15.0;
+    while size > 10.0 && Face::new(&MONO, size).measure(label) > THUMB_W {
+        size -= 0.5;
+    }
+    Face::new(&MONO, size)
 }
 
 /// Entries ordered for the image grid as the deck window shows them —
@@ -366,39 +637,6 @@ fn load_card_thumb(image_dir: Option<&Path>, card: &Card) -> Option<RgbaImage> {
     })
 }
 
-/// The main deck's cost × type grid along `axis`, plus a bar chart, in
-/// ASCII.
-fn curve_grid_lines(axis: Axis, deck: &Deck, cards: &HashMap<String, Card>) -> Vec<String> {
-    let d = deckview::curve(axis, deck, cards);
-    let mut lines = d.grid_text();
-    lines.extend(d.bars_text(4));
-    lines
-}
-
-/// Per domain: main-deck cards, cards with a power cost, total power, and
-/// runes.
-fn power_lines(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<String> {
-    let rows = stats::domain_rows(deck, cards);
-    if rows.is_empty() {
-        return vec!["No legend yet.".into()];
-    }
-    let mut lines = vec![format!(
-        "{:<9}{:>6}{:>6}{:>6}{:>6}",
-        "", "Cards", "Power", "Sum", "Runes"
-    )];
-    for r in rows {
-        lines.push(format!(
-            "{:<9}{:>6}{:>6}{:>6}{:>6}",
-            r.domain.as_str(),
-            r.cards,
-            r.power_cards,
-            r.power_total,
-            r.runes
-        ));
-    }
-    lines
-}
-
 /// The legend, chosen champion, signature count and the rule check.
 fn deck_lines(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<String> {
     const NAME_W: usize = 26;
@@ -433,6 +671,45 @@ fn deck_lines(deck: &Deck, cards: &HashMap<String, Card>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Vex deck from the real card data, drawn without art. Set
+    /// `RIFT_SHELL_PNG` to a path to save the image and look at it.
+    #[test]
+    fn draws_the_domain_charts() {
+        use crate::models::CARDS_PATH;
+        use crate::store::Store;
+        use crate::ui::decks::import::{parse_deck_text, resolve};
+        let mut store = Store::open_in_memory().unwrap();
+        store.import_cards_from_json(CARDS_PATH).unwrap();
+        let text = std::fs::read_to_string("tests/fixtures/vex.txt").unwrap();
+        let mut deck = resolve(&store, parse_deck_text(&text).unwrap()).unwrap();
+        deck.name = "Vex".into();
+        let cards = store.get_cards_by_code_map(&deck.unique_codes()).unwrap();
+        let img = render_deck_image(&deck, &cards, None);
+        if let Ok(path) = std::env::var("RIFT_SHELL_PNG") {
+            img.save(path).unwrap();
+        }
+
+        // The panel band holds Calm and Chaos fills, each with its pattern
+        // in a darker shade.
+        let band = img.height() - (PANEL_H + MARGIN) as u32..img.height() - MARGIN as u32;
+        let pixels: std::collections::HashSet<[u8; 4]> = band
+            .flat_map(|y| (0..img.width()).map(move |x| (x, y)))
+            .map(|(x, y)| img.get_pixel(x, y).0)
+            .collect();
+        use crate::models::Domain;
+        for d in [Domain::Calm, Domain::Chaos] {
+            let base = segment_rgba(&Segment::Domain(d.clone()));
+            assert!(pixels.contains(&base.0), "{d:?} fill");
+            if d == Domain::Chaos {
+                assert!(pixels.contains(&shade(base, 0.55).0), "Chaos stripes");
+            }
+        }
+        assert_ne!(
+            Pattern::of(&Segment::Domain(Domain::Calm)),
+            Pattern::of(&Segment::Domain(Domain::Chaos))
+        );
+    }
     use crate::models::{CardType, DeckEntry, Domain, Supertype};
 
     #[test]
@@ -472,12 +749,18 @@ mod tests {
             .collect();
         assert_eq!(sorted, vec!["OGN-247/298", "OGN-039/298", "OGN-001/298"]);
 
-        assert_eq!(
-            power_lines(&deck, &cards)[1]
-                .split_whitespace()
-                .collect::<Vec<_>>(),
-            ["Fury", "4", "4", "4", "0"]
-        );
+        // Labels drop the set size and fit their cell.
+        let slots = sorted_entries_for_export(&deck, &cards);
+        let labels: Vec<String> = slots.iter().map(thumb_label).collect();
+        assert_eq!(labels, ["OGN-247 ×1", "OGN-039 chosen", "OGN-001 ×3"]);
+        let long = Slot {
+            card_code: "OGN-169a/298".into(),
+            quantity: 12,
+            board: Board::Sideboard,
+        };
+        assert_eq!(thumb_label(&long), "SB OGN-169a ×12");
+        assert!(label_face(&thumb_label(&long)).measure(&thumb_label(&long)) <= THUMB_W);
+
         let summary = deck_lines(&deck, &cards);
         assert_eq!(summary[1], "Champion:   OGN-039/298");
         assert_eq!(summary[2], "Signatures: 0 / 3");
