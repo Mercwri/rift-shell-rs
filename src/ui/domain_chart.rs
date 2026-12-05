@@ -99,12 +99,7 @@ pub fn bars(curve: &DomainCurve, height: usize) -> Vec<Line<'static>> {
     }
     let mut axis = vec![Span::raw(" ".repeat(INDENT))];
     for c in 0..cols {
-        let label = if c as i32 == CURVE_MAX {
-            format!("{c}+")
-        } else {
-            c.to_string()
-        };
-        axis.push(Span::styled(fit(&label, COL_W), theme::LABEL));
+        axis.push(Span::styled(fit(&c.to_string(), COL_W), theme::LABEL));
     }
     lines.push(Line::from(axis));
     lines
@@ -229,7 +224,7 @@ mod tests {
         assert_eq!(rows[4].trim_end(), "    ■■    ★★");
         assert_eq!(rows[1].trim_end(), "    ★★");
         assert!(rows[5].starts_with(" 0  1  2  3"), "{}", rows[5]);
-        assert!(rows[5].trim_end().ends_with("10+"), "{}", rows[5]);
+        assert!(rows[5].trim_end().ends_with("10 11 12"), "{}", rows[5]);
         assert!(rows.iter().all(|r| r.chars().count() == WIDTH));
         // Calm fills the bottom of the 1 column, Chaos its top.
         let colour = |row: usize| lines[row].spans[2].style.fg;

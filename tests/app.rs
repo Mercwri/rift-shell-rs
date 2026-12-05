@@ -1001,7 +1001,7 @@ fn analysis_stacks_curves_by_domain() {
     assert!(s.contains("■ Calm") && s.contains("★ Chaos"), "{s}");
     assert!(s.contains("avg "), "{s}");
     assert!(!s.contains("no legend, battlefields or runes"), "{s}");
-    assert!(s.contains(" 0  1  2  3  4  5  6  7  8  9  10+"), "{s}");
+    assert!(s.contains(" 0  1  2  3  4  5  6  7  8  9  10 11 12"), "{s}");
     // By type, each with its own curve.
     for t in ["Units", "Spells", "Gear"] {
         assert!(s.lines().any(|l| l.contains(&format!(" {t} "))), "{t}: {s}");

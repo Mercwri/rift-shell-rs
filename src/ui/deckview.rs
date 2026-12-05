@@ -350,7 +350,7 @@ impl DeckWindow<'_> {
         lines.push(Line::from(zone_counts(self.deck, self.cards)));
         if spark {
             lines.push(Line::default());
-            lines.extend(energy_curve(self.deck, self.cards).spark());
+            lines.extend(energy_curve(self.deck, self.cards).spark(w));
         }
         render_lines(frame, body, lines, theme::NORMAL);
     }

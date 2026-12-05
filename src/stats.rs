@@ -97,8 +97,9 @@ impl Segment {
     }
 }
 
-/// Energy costs above this share its column ("10+").
-pub const CURVE_MAX: i32 = 10;
+/// The most energy a card costs: curves run 0 to this. (Any higher cost
+/// would share its column.)
+pub const CURVE_MAX: i32 = 12;
 
 /// A main deck's energy curve, each cost's cards split by [`Segment`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -415,11 +416,7 @@ mod tests {
         assert_eq!(all.cards, 11);
         assert_eq!(all.total(0), 8, "cards without energy cost 0");
         assert_eq!(all.columns[3], [0, 0, 0, 2, 0]);
-        assert_eq!(
-            all.columns[CURVE_MAX as usize],
-            [0, 0, 1, 0, 0],
-            "12 is 10+"
-        );
+        assert_eq!(all.columns[12], [0, 0, 1, 0, 0], "12 has its own column");
         assert_eq!(all.energy, 2 * 3 + 12);
         assert_eq!(all.peak(), 8);
         assert_eq!(

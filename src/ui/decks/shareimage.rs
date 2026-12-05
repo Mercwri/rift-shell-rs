@@ -20,7 +20,7 @@ use crate::models::{
     Board, Card, Deck, MAIN_DECK_MIN, MAX_SIGNATURE_CARDS, Slot, Zone, chosen_champion, legend,
     validate_deck,
 };
-use crate::stats::{self, CURVE_MAX, DomainCurve, DomainRow, Segment};
+use crate::stats::{self, DomainCurve, DomainRow, Segment};
 use crate::store::SharedStore;
 use crate::ui::deckview;
 use crate::ui::domain_chart;
@@ -59,8 +59,8 @@ const TITLE_H: i32 = 60;
 const PANEL_GAP: i32 = 20;
 const PANEL_H: i32 = 420;
 const PANEL_MIN_W: i32 = 240;
-/// Charts need room for eleven columns of bars.
-const CHART_MIN_W: i32 = 330;
+/// Charts need room for thirteen columns of bars (energy 0 to 12).
+const CHART_MIN_W: i32 = 390;
 const PANEL_PAD: i32 = 14;
 
 /// Card aspect ratio: 63×88 mm.
@@ -281,12 +281,7 @@ impl Canvas {
         self.fill(x, floor, x + col_w * cols, floor + 1, BORDER);
         for c in 0..curve.columns.len() {
             let cx = x + c as i32 * col_w;
-            let label = if c as i32 == CURVE_MAX {
-                format!("{c}+")
-            } else {
-                c.to_string()
-            };
-            self.text_centered(cx + col_w / 2, axis_y, &label, axis_face, MUTED);
+            self.text_centered(cx + col_w / 2, axis_y, &c.to_string(), axis_face, MUTED);
             let n = curve.total(c);
             if n == 0 {
                 continue;
