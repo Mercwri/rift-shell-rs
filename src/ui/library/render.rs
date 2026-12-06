@@ -80,7 +80,7 @@ pub fn render(m: &Model, frame: &mut Frame, area: Rect) {
     if m.hover
         && let Some(card) = card
     {
-        detail::render_hover(frame, area, card, image.as_deref());
+        detail::render_hover(frame, area, card, image.as_deref(), m.hover_text);
     }
     if let Some(picker) = &m.filter_picker {
         picker.render(frame, area);

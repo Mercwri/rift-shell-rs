@@ -199,6 +199,8 @@ pub mod library {
     pub const LINKS: Binding = Binding(&["gd"]);
     pub const JUMP_BACK: Binding = Binding(&["ctrl+o"]);
     pub const HOVER: Binding = Binding(&["K"]);
+    /// In the art float: card text over the art on / off.
+    pub const HOVER_TEXT: Binding = Binding(&["t"]);
     pub const PRINTINGS: Binding = Binding(&["P"]);
     /// Scroll the card detail's text.
     pub const SCROLL_DOWN: Binding = Binding(&["ctrl+e"]);

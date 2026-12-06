@@ -59,6 +59,8 @@ pub struct Model {
     sets: Vec<CardSet>,
     /// The `K` art float.
     hover: bool,
+    /// The art float lays the card's text over the art (`t` toggles).
+    hover_text: bool,
 
     active_deck: Option<Deck>,
     /// Full card data for the active deck's entries, so the deck window and
@@ -104,6 +106,7 @@ impl Model {
             filter_picker: None,
             sets: Vec::new(),
             hover: false,
+            hover_text: true,
             active_deck: None,
             deck_cards: HashMap::new(),
             deck_cursor: 0,
@@ -332,7 +335,11 @@ impl Model {
 
     pub fn handle_key(&mut self, key: &Key) -> Cmd {
         if self.hover {
-            self.hover = false;
+            if key.is(&keys::HOVER_TEXT) {
+                self.hover_text = !self.hover_text;
+            } else {
+                self.hover = false;
+            }
             return Cmd::None;
         }
         if let Some(picker) = &mut self.filter_picker {

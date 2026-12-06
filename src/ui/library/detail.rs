@@ -9,7 +9,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
-use super::art::{art_dims, render_art_frame};
+use super::art::{art_dims, overlay_line, render_art_frame, scrim};
 use crate::models::{Card, MAX_COPIES_PER_CARD, Orientation, RUNE_DECK_SIZE, Zone};
 use crate::ui::deckview::domain_dots;
 use crate::ui::syntax::{highlight, wrap};
@@ -453,8 +453,156 @@ fn stat_spans(card: &Card) -> Vec<Span<'static>> {
     spans
 }
 
-/// The `K` float: the card's art as large as the screen allows.
-pub fn render_hover(frame: &mut Frame, area: Rect, card: &Card, image: Option<&Path>) {
+/// Where the printed card puts its text, as fractions of the card's height:
+/// the bottom of the rules box, how tall it is unless the text needs more
+/// (up to `box_max`), and the footer row below it. The name and type line
+/// sit just above the box.
+struct Print {
+    box_bottom: f32,
+    box_h: f32,
+    box_max: f32,
+    footer: f32,
+}
+
+const PORTRAIT: Print = Print {
+    box_bottom: 0.91,
+    box_h: 0.26,
+    box_max: 0.48,
+    footer: 0.95,
+};
+const LANDSCAPE: Print = Print {
+    box_bottom: 0.90,
+    box_h: 0.16,
+    box_max: 0.55,
+    footer: 0.95,
+};
+
+/// Lays the card's text over its art in `rect`, roughly where the printed
+/// card has it: costs top left, might top right, name and type line above
+/// the rules box, set code and artist along the bottom.
+fn overlay_text(frame: &mut Frame, rect: Rect, card: &Card, landscape: bool) {
+    let (w, h) = (rect.width, rect.height);
+    if w < 16 || h < 10 {
+        return;
+    }
+    let p = if landscape { LANDSCAPE } else { PORTRAIT };
+    let at = |f: f32| rect.y + (f32::from(h) * f) as u16;
+    let margin = (w * 7 / 100).max(1);
+    let (left, right) = (rect.x + margin, rect.right() - margin);
+    let inner_w = right - left;
+    let buf = frame.buffer_mut();
+
+    // Rules box: padded a cell each side, grown upward if the text needs it.
+    let text_w = inner_w.saturating_sub(2);
+    let mut text = text_lines(card, text_w.into());
+    let bottom = at(p.box_bottom);
+    let want = text.len() as u16 + 2;
+    let min_h = (f32::from(h) * p.box_h) as u16;
+    let max_h = (f32::from(h) * p.box_max) as u16;
+    let box_h = want.clamp(min_h, max_h.max(min_h));
+    let top = bottom.saturating_sub(box_h).max(rect.y + 3);
+    let panel = Rect::new(left, top, inner_w, bottom - top);
+    if !text.is_empty() {
+        scrim(buf, panel);
+        let rows = panel.height.saturating_sub(2) as usize;
+        if text.len() > rows && rows > 0 {
+            text.truncate(rows);
+            text[rows - 1].spans.push(Span::styled("…", theme::LABEL));
+        }
+        for (i, line) in text.iter().enumerate() {
+            overlay_line(buf, left + 1, top + 1 + i as u16, text_w, line, true);
+        }
+    }
+
+    // Name and type line, centred above the box.
+    let centred = |buf: &mut ratatui::buffer::Buffer, y: u16, line: Line<'static>| {
+        let pad = Line::from([vec![Span::raw(" ")], line.spans, vec![Span::raw(" ")]].concat());
+        let lw = (pad.width() as u16).min(inner_w);
+        overlay_line(buf, left + (inner_w - lw) / 2, y, lw, &pad, false);
+    };
+    let mut kind = vec![Span::styled(card.type_line(), theme::card(card))];
+    if !card.tags.is_empty() {
+        kind.push(Span::styled(
+            format!(" · {}", card.tags.join(" · ")),
+            theme::TYPE,
+        ));
+    }
+    if top >= rect.y + 2 {
+        centred(buf, top - 1, Line::from(kind));
+        centred(
+            buf,
+            top - 2,
+            Line::styled(card.display_name.clone(), theme::FG_BOLD),
+        );
+    }
+
+    // Costs down the top left, might top right.
+    let y0 = rect.y + (h * 6 / 100).max(1);
+    let badge = |buf: &mut ratatui::buffer::Buffer, x: u16, y: u16, spans: Vec<Span<'static>>| {
+        let line = Line::from([vec![Span::raw(" ")], spans, vec![Span::raw(" ")]].concat());
+        overlay_line(buf, x, y, inner_w, &line, false);
+    };
+    let bold = |s: String, style: ratatui::style::Style| {
+        Span::styled(s, style.add_modifier(Modifier::BOLD))
+    };
+    let mut y = y0;
+    if let Some(e) = card.energy {
+        badge(buf, left, y, vec![bold(e.to_string(), theme::NUMBER)]);
+        y += 1;
+    }
+    if let Some(pw) = card.power.filter(|&n| n > 0) {
+        let mut spans = vec![bold(pw.to_string(), theme::NUMBER), Span::raw(" ")];
+        spans.extend(domain_dots(&card.domains));
+        badge(buf, left, y, spans);
+    }
+    let might = match (card.might, card.might_bonus) {
+        (Some(m), _) => Some(format!("⚔ {m}")),
+        (None, Some(b)) => Some(format!("⚔ +{b}")),
+        _ => None,
+    };
+    if let Some(m) = might {
+        let wm = m.chars().count() as u16 + 2;
+        badge(
+            buf,
+            right.saturating_sub(wm),
+            y0,
+            vec![bold(m, theme::FG_BOLD)],
+        );
+    }
+
+    // Footer: code and rarity left, artist right.
+    let fy = at(p.footer);
+    if fy < rect.bottom() && fy > bottom {
+        let code = vec![
+            Span::styled(
+                card.public_code.clone(),
+                ratatui::style::Style::new().fg(theme::FG_DARK),
+            ),
+            Span::raw(" "),
+            Span::styled(card.rarity.to_string(), theme::rarity(&card.rarity)),
+        ];
+        let code_w = Line::from(code.clone()).width() as u16 + 2;
+        badge(buf, left, fy, code);
+        if let Some(artist) = card.image.artists.first() {
+            let room = inner_w.saturating_sub(code_w + 1);
+            let a: String = artist.chars().take(room.saturating_sub(2).into()).collect();
+            let aw = a.chars().count() as u16 + 2;
+            if aw > 2 {
+                badge(buf, right - aw, fy, vec![Span::styled(a, theme::LABEL)]);
+            }
+        }
+    }
+}
+
+/// The `K` float: the card's art as large as the screen allows, with its
+/// text laid over it when `with_text`.
+pub fn render_hover(
+    frame: &mut Frame,
+    area: Rect,
+    card: &Card,
+    image: Option<&Path>,
+    with_text: bool,
+) {
     let landscape = landscape(card);
     let (aw, ah) = art_dims(
         area.width.saturating_sub(4).into(),
@@ -469,4 +617,8 @@ pub fn render_hover(frame: &mut Frame, area: Rect, card: &Card, image: Option<&P
         ah as u16 + 2,
     );
     render_art_frame(frame, inner, image, aw, ah, landscape);
+    if with_text {
+        let rect = Rect::new(inner.x, inner.y, aw as u16, ah as u16).intersection(inner);
+        overlay_text(frame, rect, card, landscape);
+    }
 }

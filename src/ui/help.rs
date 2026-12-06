@@ -27,6 +27,7 @@ const LIBRARY: Section = (
         ("gd", "this card's champion cards"),
         ("C-o", "back to before gd"),
         ("K", "card art, full size"),
+        ("t", "(in K) card text over the art on / off"),
         ("P", "alternate printings on / off"),
         ("C-e C-y", "scroll the card text"),
         ("a + ⏎", "add a copy to the deck"),

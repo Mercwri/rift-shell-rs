@@ -525,6 +525,13 @@ fn renders_card_art_as_half_blocks() {
     d.key("K");
     let large = count(&mut d);
     assert!(large > small * 2, "hover art {large} vs {small}");
+    // t takes the card text off the art, uncovering more of it, and leaves
+    // the float open; t again puts it back.
+    d.key("t");
+    let bare = count(&mut d);
+    assert!(bare > large, "bare art {bare} vs with text {large}");
+    d.key("t");
+    assert_eq!(count(&mut d), large);
 
     let _ = std::fs::remove_dir_all(dir);
     let _ = std::fs::remove_file(db);

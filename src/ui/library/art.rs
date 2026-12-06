@@ -9,8 +9,10 @@ use std::sync::{Arc, LazyLock, Mutex};
 use anyhow::{Context, Result, bail};
 use image::{DynamicImage, RgbaImage, imageops::FilterType};
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Color, Style};
+use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph};
 
 use crate::ui::theme;
@@ -110,6 +112,63 @@ fn pixel(img: &RgbaImage, x: u32, y: u32) -> Color {
     let [r, g, b, a] = img.get_pixel(x, y).0;
     let premul = |c: u8| (u16::from(c) * u16::from(a) / 255) as u8;
     Color::Rgb(premul(r), premul(g), premul(b))
+}
+
+/// How much of the art's brightness shows through behind overlaid text.
+const SCRIM: f32 = 0.28;
+
+/// Darkens the art in `rect` so text laid over it reads, keeping the
+/// half-block detail.
+pub fn scrim(buf: &mut Buffer, rect: Rect) {
+    let rect = rect.intersection(buf.area);
+    for y in rect.top()..rect.bottom() {
+        for x in rect.left()..rect.right() {
+            let cell = &mut buf[(x, y)];
+            let (fg, bg) = (darken(cell.fg), darken(cell.bg));
+            cell.set_fg(fg).set_bg(bg);
+        }
+    }
+}
+
+/// Writes `line` over the art at `x, y`, at most `max_w` cells wide. Each
+/// cell it covers is first flattened to the darkened average of its two
+/// half-pixels, so the glyphs sit on the art's own colours. Cells already
+/// under a [`scrim`] are averaged without darkening again.
+pub fn overlay_line(buf: &mut Buffer, x: u16, y: u16, max_w: u16, line: &Line, scrimmed: bool) {
+    let w = (line.width() as u16).min(max_w);
+    let rect = Rect::new(x, y, w, 1).intersection(buf.area);
+    for cx in rect.left()..rect.right() {
+        let cell = &mut buf[(cx, y)];
+        let mut bg = average(cell.fg, cell.bg);
+        if !scrimmed {
+            bg = darken(bg);
+        }
+        cell.set_symbol(" ").set_bg(bg);
+    }
+    if !rect.is_empty() {
+        buf.set_line(rect.x, rect.y, line, rect.width);
+    }
+}
+
+fn rgb(c: Color) -> (f32, f32, f32) {
+    match c {
+        Color::Rgb(r, g, b) => (f32::from(r), f32::from(g), f32::from(b)),
+        _ => rgb(theme::BG_DARK),
+    }
+}
+
+fn darken(c: Color) -> Color {
+    let (r, g, b) = rgb(c);
+    Color::Rgb((r * SCRIM) as u8, (g * SCRIM) as u8, (b * SCRIM) as u8)
+}
+
+fn average(a: Color, b: Color) -> Color {
+    let ((r1, g1, b1), (r2, g2, b2)) = (rgb(a), rgb(b));
+    Color::Rgb(
+        ((r1 + r2) / 2.0) as u8,
+        ((g1 + g2) / 2.0) as u8,
+        ((b1 + b2) / 2.0) as u8,
+    )
 }
 
 /// A bordered box the size of the art frame.

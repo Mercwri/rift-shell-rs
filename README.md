@@ -8,7 +8,7 @@ The interface follows Neovim conventions: a tabline, split windows with winbars,
 ## Features
 
 - **Library**: browse every card with relative line numbers, filter by domain, type, rarity, set, tag and energy/power/might, and search by name as you type. `gd` lists the selected card's champion cards (its legends, champion units and signature cards), and `Ctrl-O` jumps back. Alternate-art, signature and overnumbered printings are hidden until `P`.
-- **Card detail**: art beside the card's stats, with rules text highlighted: `[Keywords]`, `[Action]`/`[Reaction]`, numbers, reminder text, and the game's icons drawn as glyphs (`⑥` energy, `▲■●◆★✚` domain runes, `✦` any rune, `⚔` might, `↷` exhaust). `K` shows the art full size.
+- **Card detail**: art beside the card's stats, with rules text highlighted: `[Keywords]`, `[Action]`/`[Reaction]`, numbers, reminder text, and the game's icons drawn as glyphs (`⑥` energy, `▲■●◆★✚` domain runes, `✦` any rune, `⚔` might, `↷` exhaust). `K` shows the art full size, with the card's text laid over it roughly where the printed card has it (`t` toggles it).
 - **Deck window**: the open deck grouped into legend, chosen champion, units, spells, gear, battlefields, runes and sideboard, with legend/rune/battlefield counts and an energy chart. Rule breaks show as signs beside the cards involved, and `u`/`Ctrl-R` undo and redo edits.
 - **Chosen champion**: the copy of a champion unit matching the legend that starts the game set aside. It counts toward the 40 and the copy limit but is kept apart: its own group, its own decklist section, and never drawn in sample hands. A matching champion unit becomes the chosen champion when there isn't one (including when you add the legend afterwards); other champion units are ordinary units.
 - **Sideboard**: `s` adds a card to the sideboard and `S` removes one. A sideboard holds up to 10 main deck cards; they count toward the copy limit and must fit the legend's domains, but aren't part of the deck's size, curve or hands.
@@ -102,7 +102,8 @@ Sync copies the whole set of decks, collection and boxes one way; it doesn't mer
 | `P` | Show or hide alternate printings |
 | `gd` | The selected card's champion cards |
 | `Ctrl-O` | Back to where `gd` came from |
-| `K` | The card's art, full size |
+| `K` | The card's art, full size, with its text over it |
+| `t` | In the `K` float: card text over the art on / off |
 | `Ctrl-e` / `Ctrl-y` | Scroll the card text when it doesn't fit |
 | `a` `+` `Enter` `Ctrl-A` | Add a copy to the open deck |
 | `x` `-` `Del` `Backspace` `Ctrl-X` | Remove a copy |
