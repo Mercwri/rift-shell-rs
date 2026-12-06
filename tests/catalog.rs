@@ -116,3 +116,14 @@ fn equipment_keeps_its_effect_and_might_bonus() {
         "{with_effect} {with_bonus}"
     );
 }
+
+#[test]
+fn every_banned_card_is_in_the_data() {
+    let cat = catalog();
+    for name in &rift_shell::models::banlist().cards {
+        assert!(
+            cat.cards.iter().any(|c| c.display_name == *name),
+            "banned card {name:?} matches no card's display name"
+        );
+    }
+}

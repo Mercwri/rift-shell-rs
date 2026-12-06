@@ -1,6 +1,7 @@
 //! Domain types: cards, the card data and its corrections, decks, filters,
-//! deck rules, decks against the collection, and storage boxes.
+//! the ban list, deck rules, decks against the collection, and storage boxes.
 
+mod banlist;
 mod boxes;
 mod card;
 mod collection;
@@ -10,6 +11,7 @@ pub mod deckcode;
 mod filter;
 mod rules;
 
+pub use banlist::{BanList, banlist};
 pub use boxes::*;
 pub use card::*;
 pub use collection::*;

@@ -158,6 +158,12 @@ impl View<'_> {
         if !card.tags.is_empty() {
             lines.extend(wrap(&[Span::styled(card.tags.join(" · "), theme::TYPE)], w));
         }
+        if card.is_banned() {
+            lines.push(Line::styled(
+                "⊘ Banned in Constructed",
+                theme::DIAG_ERROR.add_modifier(Modifier::BOLD),
+            ));
+        }
         if let Some(champion) = &card.champion {
             lines.push(Line::from(vec![
                 Span::styled("Champion ", theme::LABEL),

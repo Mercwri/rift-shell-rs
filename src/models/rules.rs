@@ -225,6 +225,17 @@ pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> Vali
         }
     }
 
+    // The ban list, in the sideboard too.
+    for (name, _, codes) in &by_name {
+        if both().any(|(c, _)| c.display_name == *name && c.is_banned()) {
+            push(
+                "banned",
+                format!("{name} is banned in Constructed"),
+                codes.clone(),
+            );
+        }
+    }
+
     // Signature cards: up to 3 in the deck, and only the legend's.
     let signatures: i32 = entries
         .iter()
@@ -378,7 +389,13 @@ mod tests {
             card("R2", "Mind Rune", &[Rune], &[Mind]),
             card("B1", "Altar to Unity", &[Battlefield], &[Colorless]),
             card("B2", "Back-Alley Bar", &[Battlefield], &[Colorless]),
-            card("B3", "Aspirant's Climb", &[Battlefield], &[Colorless]),
+            card(
+                "B3",
+                "Grove of the God-Willow",
+                &[Battlefield],
+                &[Colorless],
+            ),
+            card("BAN", "Called Shot", &[Spell], &[Mind]),
             card("CALM", "Calm Card", &[Unit], &[Calm]),
         ];
         for i in 0..13 {
@@ -559,6 +576,19 @@ mod tests {
         assert_eq!(
             flagged[0].message,
             "Daughter of the Void can't be in the sideboard: it's a legend"
+        );
+    }
+
+    #[test]
+    fn flags_banned_cards_in_the_deck_and_sideboard() {
+        let (mut deck, cards) = fixture();
+        deck.add_to(Board::Sideboard, "BAN");
+        let result = deck.validate(&cards);
+        assert_eq!(codes(&result), vec!["banned"]);
+        assert_eq!(result.errors[0].cards, vec!["BAN"]);
+        assert_eq!(
+            result.errors[0].message,
+            "Called Shot is banned in Constructed"
         );
     }
 

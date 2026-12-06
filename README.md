@@ -28,9 +28,12 @@ rift-shell checks the constructed deck rules:
 - At most 3 signature cards in total, all of the legend's champion.
 - A rune deck of exactly 12 runes, and exactly 3 battlefields with different names.
 - No tokens.
-- A sideboard of at most 10 cards, all main deck cards (no legends, runes or battlefields), following the same domain, copy and token rules.
+- A sideboard of at most 10 cards, all main deck cards (no legends, runes or battlefields), following the same domain, copy, token and ban rules.
+- No cards on the Constructed ban list, in the main deck, battlefields or sideboard.
 
-Missing pieces (a short main deck, no legend yet) show as warnings; cards that break a rule show as errors. There is no ban list.
+Missing pieces (a short main deck, no legend yet) show as warnings; cards that break a rule show as errors.
+
+The ban list is regular Constructed's from the [Rules Hub](https://playriftbound.com/en-us/rules-hub/) (2v2 Constructed's isn't covered), kept in `assets/banlist.json` by card name so it covers every printing. Banned cards are marked in the card panel. When Riot updates the list, edit the file and its `updated` date; a test checks every name matches a card in the data.
 
 ## Requirements
 
@@ -249,7 +252,7 @@ Riot's gallery has errors, which rift-shell works around when the data is loaded
 | Path | Contents |
 |------|----------|
 | `src/gallery.rs` | Fetching the card data from Riot's card gallery |
-| `src/models/` | Cards, the card data snapshot and its corrections, decks, deck codes, filters, the deck rules, the collection and storage boxes |
+| `src/models/` | Cards, the card data snapshot and its corrections, the ban list, decks, deck codes, filters, the deck rules, the collection and storage boxes |
 | `src/store/` | SQLite store (`rusqlite`), embedded migrations, card data importer |
 | `src/sync.rs` | Syncing decks, the collection and boxes with Cloudflare D1 over its REST API |
 | `src/stats.rs` | Energy curves by domain, power and runes by domain, opening-hand odds, sample hands |
@@ -259,9 +262,10 @@ Riot's gallery has errors, which rift-shell works around when the data is loaded
 | `src/ui/deckview.rs` | The deck window shared by the library and the deck list |
 | `src/ui/syntax.rs` | Card-text highlighting, icon glyphs and span-aware word wrapping |
 | `src/ui/theme.rs`, `widgets.rs` | Highlight groups (Tokyo Night) and window primitives |
-| `assets/` | The PNG export fonts and the card data corrections, compiled into the binary |
+| `assets/` | The PNG export fonts, the card data corrections and the ban list, compiled into the binary |
 | `data/cards.json` | The card data snapshot |
 | `assets/corrections.json` | Corrections to Riot's card data |
+| `assets/banlist.json` | The Constructed ban list |
 | `src/main.rs` | Terminal setup and the event loop |
 | `tests/app.rs` | Headless end-to-end tests driving the UI with key presses |
 | `tests/catalog.rs` | Checks the card model against the real card data |
