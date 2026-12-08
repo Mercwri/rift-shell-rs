@@ -36,6 +36,9 @@ pub struct Deck {
     pub entries: Vec<DeckEntry>,
     /// Cards swapped in between games. Not part of the deck's zones.
     pub sideboard: Vec<DeckEntry>,
+    /// Tokens the deck's cards make (e.g. Baron Nashor's Baron Pit), kept
+    /// with it to play. Not part of the deck: no rules count them.
+    pub tokens: Vec<DeckEntry>,
     pub created_at: Option<DateTime<Utc>>,
     pub updated_at: Option<DateTime<Utc>>,
 }
@@ -48,6 +51,8 @@ pub enum Board {
     /// The entries: legend, main deck, battlefields and runes.
     Main,
     Sideboard,
+    /// Tokens kept with the deck.
+    Tokens,
 }
 
 /// One row of a deck as it's shown: a card, how many, and where.
@@ -154,6 +159,15 @@ impl Deck {
         self.sideboard.iter().map(|e| e.quantity).sum()
     }
 
+    /// Copies of a token kept with the deck.
+    pub fn token_count(&self, card_code: &str) -> i32 {
+        count(&self.tokens, card_code)
+    }
+
+    pub fn tokens_total(&self) -> i32 {
+        self.tokens.iter().map(|e| e.quantity).sum()
+    }
+
     /// The deck's cards outside the sideboard, as entries: the chosen
     /// champion first.
     pub fn main_entries(&self) -> Vec<DeckEntry> {
@@ -166,8 +180,8 @@ impl Deck {
         out
     }
 
-    /// Every row of the deck: the chosen champion, the entries, then the
-    /// sideboard.
+    /// Every row of the deck: the chosen champion, the entries, the
+    /// sideboard, then the tokens.
     pub fn slots(&self) -> Vec<Slot> {
         let slot = |board: Board| {
             move |e: &DeckEntry| Slot {
@@ -187,6 +201,7 @@ impl Deck {
             .collect();
         out.extend(self.entries.iter().map(slot(Board::Main)));
         out.extend(self.sideboard.iter().map(slot(Board::Sideboard)));
+        out.extend(self.tokens.iter().map(slot(Board::Tokens)));
         out
     }
 
@@ -227,6 +242,9 @@ impl Deck {
             Board::Sideboard => {
                 add(&mut self.sideboard, card_code);
             }
+            Board::Tokens => {
+                add(&mut self.tokens, card_code);
+            }
             Board::Champion => {
                 if let Some(old) = self.champion.replace(card_code.to_string()) {
                     add(&mut self.entries, &old);
@@ -242,6 +260,7 @@ impl Deck {
                 self.remove_card(card_code);
             }
             Board::Sideboard => remove(&mut self.sideboard, card_code),
+            Board::Tokens => remove(&mut self.tokens, card_code),
             Board::Champion => {
                 if self.champion.as_deref() == Some(card_code) {
                     self.champion = None;
@@ -250,7 +269,8 @@ impl Deck {
         }
     }
 
-    /// Codes of the deck's cards, the sideboard's included, in deck order,
+    /// Codes of the deck's cards, the sideboard's and tokens included, in
+    /// deck order,
     /// without duplicates or zero-quantity entries.
     pub fn unique_codes(&self) -> Vec<String> {
         let mut seen = std::collections::HashSet::new();

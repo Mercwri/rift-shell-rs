@@ -242,6 +242,7 @@ impl Model {
                 champion: d.champion,
                 entries: d.entries,
                 sideboard: d.sideboard,
+                tokens: d.tokens,
                 ..Default::default()
             };
             let result = store.lock().save_deck(&mut clone).map(|()| clone);

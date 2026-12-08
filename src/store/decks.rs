@@ -90,7 +90,11 @@ impl Store {
                 "INSERT INTO deck_entries (deck_id, card_code, board, quantity, sort_order)
                  VALUES (?, ?, ?, ?, ?)",
             )?;
-            for (board, entries) in [("main", &d.entries), ("side", &d.sideboard)] {
+            for (board, entries) in [
+                ("main", &d.entries),
+                ("side", &d.sideboard),
+                ("token", &d.tokens),
+            ] {
                 for (i, entry) in entries.iter().enumerate() {
                     insert
                         .execute(params![
@@ -152,10 +156,10 @@ impl Store {
             .collect::<rusqlite::Result<Vec<_>>>()
             .with_context(|| format!("load entries for deck {}", d.id))?;
         for (entry, board) in rows {
-            if board == "side" {
-                d.sideboard.push(entry);
-            } else {
-                d.entries.push(entry);
+            match board.as_str() {
+                "side" => d.sideboard.push(entry),
+                "token" => d.tokens.push(entry),
+                _ => d.entries.push(entry),
             }
         }
         Ok(())
@@ -172,6 +176,7 @@ fn scan_deck(r: &Row) -> rusqlite::Result<Deck> {
         champion: Some(r.get::<_, String>(5)?).filter(|c| !c.is_empty()),
         entries: Vec::new(),
         sideboard: Vec::new(),
+        tokens: Vec::new(),
     })
 }
 
@@ -186,6 +191,7 @@ mod tests {
             name: "test".into(),
             champion: Some("OGN-039/298".into()),
             sideboard: vec![DeckEntry::new("OGN-001/298", 2)],
+            tokens: vec![DeckEntry::new("UNL-T01", 1)],
             entries: vec![
                 DeckEntry::new("OGN-001/298", 3),
                 DeckEntry::new("OGN-007/298", 12),
@@ -198,6 +204,7 @@ mod tests {
         let loaded = store.load_deck(&deck.id).unwrap().unwrap();
         assert_eq!(loaded.entries, deck.entries);
         assert_eq!(loaded.sideboard, deck.sideboard);
+        assert_eq!(loaded.tokens, deck.tokens);
         assert_eq!(loaded.champion, deck.champion);
         assert_eq!(loaded.name, "test");
 

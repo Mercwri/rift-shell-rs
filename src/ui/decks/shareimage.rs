@@ -572,13 +572,14 @@ impl Charts {
 }
 
 /// A thumbnail's label: the code without the set size, and the copies.
-/// The chosen champion and the sideboard are marked.
+/// The chosen champion, the sideboard and the tokens are marked.
 fn thumb_label(e: &Slot) -> String {
     let code = e.card_code.split('/').next().unwrap_or(&e.card_code);
     match e.board {
         Board::Champion => format!("{code} chosen"),
         Board::Main => format!("{code} ×{}", e.quantity),
         Board::Sideboard => format!("SB {code} ×{}", e.quantity),
+        Board::Tokens => format!("T {code} ×{}", e.quantity),
     }
 }
 

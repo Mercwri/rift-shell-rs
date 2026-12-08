@@ -88,6 +88,95 @@ pub fn settle_champion(deck: &mut Deck, cards: &HashMap<String, Card>) -> bool {
     changed
 }
 
+/// Moves tokens out of the main deck and sideboard into the tokens kept
+/// with the deck: a token is never part of the deck itself. Returns whether
+/// the deck changed.
+pub fn settle_tokens(deck: &mut Deck, cards: &HashMap<String, Card>) -> bool {
+    let is_token = |e: &DeckEntry| cards.get(&e.card_code).is_some_and(Card::is_token);
+    let moved: Vec<DeckEntry> = deck
+        .entries
+        .iter()
+        .chain(&deck.sideboard)
+        .filter(|e| e.quantity > 0 && is_token(e))
+        .cloned()
+        .collect();
+    if moved.is_empty() {
+        return false;
+    }
+    deck.entries.retain(|e| !is_token(e));
+    deck.sideboard.retain(|e| !is_token(e));
+    for e in moved {
+        for _ in 0..e.quantity {
+            deck.add_to(super::Board::Tokens, &e.card_code);
+        }
+    }
+    true
+}
+
+/// A token's name as card text names it: "Recruit (DE)" is a Recruit.
+fn token_name(token: &Card) -> &str {
+    token.name.split(" (").next().unwrap_or(&token.name).trim()
+}
+
+/// Whether `text` makes a token called `name`: the name, then "token"
+/// later in the same sentence, as in "play a 1 :rb_might: Recruit unit
+/// token" or "add the Baron Pit battlefield token".
+fn names_token(text: &str, name: &str) -> bool {
+    let text = text.to_lowercase();
+    let name = name.to_lowercase();
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    text.match_indices(&name).any(|(i, _)| {
+        let rest = &text[i + name.len()..];
+        if word(text[..i].chars().next_back()) || word(rest.chars().next()) {
+            return false;
+        }
+        let sentence = rest.split(['.', '\n']).next().unwrap_or_default();
+        // The token's kind ("unit", "gear", "battlefield") sits between.
+        sentence
+            .find("token")
+            .is_some_and(|t| sentence[..t].split_whitespace().count() <= 2)
+    })
+}
+
+/// The tokens the deck's cards make that it doesn't keep yet, one printing
+/// of each, from `tokens` (every token card). A token printed more than once
+/// is the one named plainly ("Recruit" before "Recruit (DE)"), else the
+/// first.
+pub fn tokens_made<'a>(
+    deck: &Deck,
+    cards: &HashMap<String, Card>,
+    tokens: &'a [Card],
+) -> Vec<&'a Card> {
+    let texts: Vec<&str> = deck
+        .slots()
+        .iter()
+        .filter(|s| s.board != super::Board::Tokens)
+        .filter_map(|s| cards.get(&s.card_code))
+        .filter(|c| !c.is_token())
+        .flat_map(|c| [c.text.as_str(), c.effect.as_str()])
+        .collect();
+    let kept: Vec<&str> = deck
+        .tokens
+        .iter()
+        .filter_map(|e| cards.get(&e.card_code))
+        .map(token_name)
+        .collect();
+    let mut out: Vec<&Card> = Vec::new();
+    for token in tokens.iter().filter(|t| t.is_token()) {
+        let name = token_name(token);
+        if kept.contains(&name) || !texts.iter().any(|t| names_token(t, name)) {
+            continue;
+        }
+        match out.iter().position(|t| token_name(t) == name) {
+            // A plainly named printing wins over a marked one.
+            Some(i) if out[i].name != name && token.name == name => out[i] = token,
+            Some(_) => {}
+            None => out.push(token),
+        }
+    }
+    out
+}
+
 pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> ValidationResult {
     let mut result = ValidationResult::default();
     let Some(deck) = deck else {
@@ -315,6 +404,17 @@ pub fn validate_deck(deck: Option<&Deck>, cards: &HashMap<String, Card>) -> Vali
             );
         }
     }
+    // The tokens kept with the deck: tokens only.
+    for e in deck.tokens.iter().filter(|e| e.quantity > 0) {
+        if let Some(card) = cards.get(&e.card_code).filter(|c| !c.is_token()) {
+            push(
+                "not_a_token",
+                format!("{} isn't a token", card.display_name),
+                vec![card.public_code.clone()],
+            );
+        }
+    }
+
     let side_total: i32 = sideboard.iter().map(|(_, q)| q).sum();
     if side_total > SIDEBOARD_MAX {
         push(
@@ -615,6 +715,79 @@ mod tests {
         let mut deck = Deck::default();
         deck.add_card("C");
         assert!(!settle_champion(&mut deck, &cards));
+    }
+
+    fn token(code: &str, name: &str, types: &[CardType]) -> Card {
+        let mut t = card(code, name, types, &[]);
+        t.supertype = Some(Supertype::Token);
+        t
+    }
+
+    #[test]
+    fn tokens_are_kept_apart_from_the_deck() {
+        let (mut deck, mut cards) = fixture();
+        let pit = token("PIT", "Baron Pit", &[CardType::Battlefield]);
+        cards.insert("PIT".into(), pit);
+        assert!(validate_deck(Some(&deck), &cards).valid);
+        deck.add_card("PIT");
+        deck.add_to(Board::Sideboard, "PIT");
+        assert!(codes(&validate_deck(Some(&deck), &cards)).contains(&"token"));
+
+        // Settling moves both copies to the tokens, where no rule counts them.
+        assert!(settle_tokens(&mut deck, &cards));
+        assert_eq!(deck.tokens, vec![DeckEntry::new("PIT", 2)]);
+        assert_eq!(deck.token_count("PIT"), 2);
+        assert!(validate_deck(Some(&deck), &cards).valid);
+        assert!(!settle_tokens(&mut deck, &cards));
+
+        // Only tokens belong there.
+        deck.add_to(Board::Tokens, "M0");
+        assert_eq!(
+            codes(&validate_deck(Some(&deck), &cards)),
+            vec!["not_a_token"]
+        );
+    }
+
+    #[test]
+    fn finds_the_tokens_a_decks_cards_make() {
+        let (mut deck, mut cards) = fixture();
+        let mut baron = card("BN", "Baron Nashor", &[CardType::Unit], &[]);
+        baron.text = "As you play me, add the Baron Pit battlefield token to the board if it's \
+                      not there already. If you do, I enter there."
+            .into();
+        let mut recruiter = card("RC", "Recruiter", &[CardType::Unit], &[]);
+        recruiter.text =
+            ":rb_energy_1:, :rb_exhaust:: Play a 1 :rb_might: Recruit unit token.".into();
+        let mut gold = card("GL", "Goldsmith", &[CardType::Unit], &[]);
+        // Named without "token" after it: not made.
+        gold.text = "Your Gold is worth more. Spend Gold freely.".into();
+        for c in [baron, recruiter, gold] {
+            cards.insert(c.public_code.clone(), c);
+        }
+        for code in ["BN", "RC", "GL"] {
+            deck.add_card(code);
+        }
+        let tokens = vec![
+            token("T1", "Recruit (DE)", &[CardType::Unit]),
+            token("T2", "Baron Pit", &[CardType::Battlefield]),
+            token("T3", "Recruit", &[CardType::Unit]),
+            token("T4", "Gold", &[CardType::Gear]),
+            token("T5", "Bird", &[CardType::Unit]),
+        ];
+        let made: Vec<&str> = tokens_made(&deck, &cards, &tokens)
+            .iter()
+            .map(|t| t.public_code.as_str())
+            .collect();
+        assert_eq!(made, ["T3", "T2"], "the plain Recruit, and the Baron Pit");
+
+        // Tokens already kept, under any printing, aren't suggested again.
+        cards.insert("T1".into(), tokens[0].clone());
+        deck.add_to(Board::Tokens, "T1");
+        let made: Vec<&str> = tokens_made(&deck, &cards, &tokens)
+            .iter()
+            .map(|t| t.public_code.as_str())
+            .collect();
+        assert_eq!(made, ["T2"]);
     }
 
     #[test]

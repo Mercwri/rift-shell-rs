@@ -98,6 +98,9 @@ pub struct CollectionData {
     /// Copies in storage boxes, by printing code.
     pub boxed: HashMap<String, i32>,
     pub sets: Vec<CardSet>,
+    /// The deck chosen with `:compare`, reloaded; `None` if none was
+    /// chosen or it's gone.
+    pub compared: Option<Deck>,
 }
 
 /// What the assignments view shows.

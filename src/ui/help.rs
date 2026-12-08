@@ -33,6 +33,7 @@ const LIBRARY: Section = (
         ("a + ⏎", "add a copy to the deck"),
         ("x - ⌫", "remove a copy"),
         ("s S", "add to / remove from the sideboard"),
+        ("a on a token", "keep it with the deck's tokens"),
         ("h l", "focus list / deck window"),
         ("C-w w", "swap window focus"),
     ],
@@ -66,7 +67,8 @@ const COLLECTION: Section = (
         ("/", "search by name or code"),
         ("f C", "filter picker / clear filters"),
         ("i", "quick entry: 42 42a 42x3 -42"),
-        ("m", "only the open deck's cards to get"),
+        ("d", "only the deck's cards (none open: pick)"),
+        ("m", "only the deck's cards to get"),
         ("o", "only cards owned"),
     ],
 );
@@ -75,15 +77,17 @@ const ASSIGNMENTS: Section = (
     "Assignments",
     &[
         ("h l ⏎", "focus boxes / cards"),
+        ("[ ]", "previous / next box (anywhere)"),
         ("n r", "new box / rename"),
         ("D", "delete box (cards unassigned)"),
         ("L", ":link the box to a deck"),
         ("F", "fill the box from its deck"),
+        ("/", "find any card to put in"),
         ("a + C-a", "put a copy in the box (4a)"),
         ("x - C-x", "take a copy out"),
         ("o", "every owned card / the box's"),
         ("m", "only the deck's cards missing"),
-        ("/ f C", "search / filter / clear"),
+        ("f C", "filter / clear"),
     ],
 );
 
@@ -120,7 +124,9 @@ const COMMANDS: Section = (
         (":champion Jinx", "a champion's cards"),
         (":importcards", "load the card data"),
         (":updatecards", "fetch the latest from Riot"),
+        (":tokens", "add the tokens the deck makes"),
         (":link {deck}", "the deck a box holds"),
+        (":compare [deck]", "collection: a deck's cards"),
         (":push / :pull", "sync with Cloudflare D1"),
     ],
 );

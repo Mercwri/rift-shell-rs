@@ -24,6 +24,8 @@ use crate::ui::msg::{Cmd, ExportOutcome, Msg, err_string};
 /// 6 OGN-007/298 Fury Rune
 /// # Sideboard
 /// 2 OGN-004/298 Cleave
+/// # Tokens
+/// 1 UNL-T01 Baron Pit
 /// ```
 ///
 /// Cards missing from `cards` are listed under the main deck by code.
@@ -55,6 +57,10 @@ pub fn format_deck_list(deck: &Deck, cards: &HashMap<String, Card>) -> String {
         (
             "Sideboard",
             deck.sideboard.iter().filter(|e| e.quantity > 0).collect(),
+        ),
+        (
+            "Tokens",
+            deck.tokens.iter().filter(|e| e.quantity > 0).collect(),
         ),
     ];
     let mut out = String::new();
@@ -175,6 +181,7 @@ mod tests {
                 DeckEntry::new("OGN-247/298", 1),
             ],
             sideboard: vec![DeckEntry::new("OGN-001/298", 1)],
+            tokens: vec![DeckEntry::new("UNL-T01", 1)],
             ..Default::default()
         };
         assert_eq!(
@@ -183,7 +190,8 @@ mod tests {
              # Champion\n1 OGN-039/298 Kai'Sa - Survivor\n\
              # Main Deck\n3 OGN-001/298 Blazing Scorcher\n1 XXX-001/001 XXX-001/001\n\
              # Runes\n12 OGN-007/298 Fury Rune\n\
-             # Sideboard\n1 OGN-001/298 Blazing Scorcher\n"
+             # Sideboard\n1 OGN-001/298 Blazing Scorcher\n\
+             # Tokens\n1 UNL-T01 UNL-T01\n"
         );
     }
 

@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow, bail};
 
 use crate::models::deckcode::{self, CodeDeck};
-use crate::models::{Board, Deck, RUNE_DECK_SIZE, legend, settle_champion};
+use crate::models::{Board, Deck, RUNE_DECK_SIZE, legend, settle_champion, settle_tokens};
 use crate::store::{SharedStore, Store};
 use crate::ui::decks::export::read_clipboard;
 use crate::ui::msg::{Cmd, Msg, err_string};
@@ -75,12 +75,16 @@ pub type Line = (i32, CardRef, Board);
 /// 3x Fury Rune
 /// Sideboard:
 /// 2 Cleave
+/// Tokens:
+/// 1 Baron Pit
 /// ```
 ///
 /// Blank lines, `//` comments, and section headers (`# Legend`, or a line
 /// ending in `:`) are skipped. A quantity may be written `3` or `3x`. Cards
-/// under a "Champion" header are for the chosen champion, and under a
-/// "Sideboard" header, the sideboard; any other header is the deck.
+/// under a "Champion" header are for the chosen champion, under a
+/// "Sideboard" header, the sideboard, and under "Tokens", the tokens kept
+/// with the deck; any other header is the deck. (Tokens listed anywhere
+/// are kept with the deck once their cards are known.)
 pub fn parse_deck_text(text: &str) -> Result<Vec<Line>> {
     let mut out = Vec::new();
     let mut board = Board::Main;
@@ -94,6 +98,7 @@ pub fn parse_deck_text(text: &str) -> Result<Vec<Line>> {
         if let Some(header) = header {
             board = match header.trim().to_lowercase().as_str() {
                 "sideboard" => Board::Sideboard,
+                "tokens" | "token" => Board::Tokens,
                 "champion" | "chosen champion" => Board::Champion,
                 _ => Board::Main,
             };
@@ -199,10 +204,9 @@ pub fn resolve(store: &Store, lines: Vec<Line>) -> Result<Deck> {
             deck.champion = Some(code.clone());
             rest -= 1;
         }
-        let board = if board == Board::Sideboard {
-            Board::Sideboard
-        } else {
-            Board::Main
+        let board = match board {
+            Board::Sideboard | Board::Tokens => board,
+            Board::Main | Board::Champion => Board::Main,
         };
         for _ in 0..rest {
             deck.add_to(board, &code);
@@ -225,6 +229,7 @@ fn import_text(store: SharedStore, name: Option<String>, text: Result<String>) -
         let mut deck = resolve(&store, lines)?;
         let cards = store.get_cards_by_code_map(&deck.unique_codes())?;
         settle_champion(&mut deck, &cards);
+        settle_tokens(&mut deck, &cards);
         deck.name = name.unwrap_or_else(|| {
             legend(&deck, &cards).map_or_else(
                 || format!("Deck {:04}", rand::random_range(0..10000)),
@@ -298,7 +303,8 @@ mod tests {
     fn sections_pick_the_board() {
         let parsed = parse_deck_text(
             "Legend:\n1 Vex, Gloomist\nChampion:\n1 Vex, Apathetic\n\
-             Sideboard:\n2 Decree of Focus\n\nRunes:\n6 Calm Rune\n# Sideboard\n1 Hush\n",
+             Sideboard:\n2 Decree of Focus\n\nRunes:\n6 Calm Rune\n# Sideboard\n1 Hush\n\
+             Tokens:\n1 Baron Pit\n",
         )
         .unwrap();
         let name = |n: &str| CardRef::Name(n.into());
@@ -310,6 +316,7 @@ mod tests {
                 (2, name("Decree of Focus"), Board::Sideboard),
                 (6, name("Calm Rune"), Board::Main),
                 (1, name("Hush"), Board::Sideboard),
+                (1, name("Baron Pit"), Board::Tokens),
             ]
         );
     }

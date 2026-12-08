@@ -34,6 +34,7 @@ enum Group {
     Rune,
     Other,
     Sideboard,
+    Tokens,
 }
 
 impl Group {
@@ -43,6 +44,7 @@ impl Group {
         match slot.board {
             Board::Champion => return Group::ChosenChampion,
             Board::Sideboard => return Group::Sideboard,
+            Board::Tokens => return Group::Tokens,
             Board::Main => {}
         }
         let Some(card) = card else {
@@ -73,6 +75,7 @@ impl Group {
             Group::Rune => "Runes",
             Group::Other => "Other",
             Group::Sideboard => "Sideboard",
+            Group::Tokens => "Tokens",
         }
     }
 
@@ -84,7 +87,7 @@ impl Group {
             Group::Gear => Some(CardType::Gear),
             Group::Battlefield => Some(CardType::Battlefield),
             Group::Rune => Some(CardType::Rune),
-            Group::Other | Group::Sideboard => None,
+            Group::Other | Group::Sideboard | Group::Tokens => None,
         };
         if self == Group::ChosenChampion {
             return theme::CHOSEN_CHAMPION;

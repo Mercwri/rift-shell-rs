@@ -22,6 +22,8 @@ pub struct InDeck {
     /// In the deck, the chosen champion included.
     pub copies: i32,
     pub sideboard: i32,
+    /// Kept with the deck's tokens.
+    pub tokens: i32,
     /// One of the copies is the chosen champion.
     pub chosen: bool,
 }
@@ -198,6 +200,16 @@ impl View<'_> {
                 &[Span::styled(format!("✗ {d}"), theme::DIAG_ERROR)],
                 w,
             ));
+        }
+        if let Some(d) = self.in_deck.filter(|d| d.tokens > 0) {
+            lines.push(Line::from(vec![
+                Span::styled("Kept with the deck ", theme::LABEL),
+                Span::styled(
+                    d.tokens.to_string(),
+                    theme::DIAG_OK.add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" (tokens)", theme::LABEL),
+            ]));
         }
         if let Some(d) = self.in_deck.filter(|d| d.copies > 0 || d.sideboard > 0) {
             let max = match Zone::of(card) {

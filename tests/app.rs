@@ -831,7 +831,11 @@ fn collection_tracks_cards_and_what_a_deck_needs() {
     assert!(s.contains("Own") && s.contains("0 copies · 0 cards"), "{s}");
     assert!(d.status().contains("1:1408"), "{}", d.status());
     d.key("m");
-    assert!(d.cmdline().contains("No deck open"), "{}", d.cmdline());
+    assert!(
+        d.cmdline().contains("No deck to compare with"),
+        "{}",
+        d.cmdline()
+    );
 
     // Own 6 Calm Runes, in two printings.
     d.key("/").typed("Calm Rune").key("enter");
@@ -1109,5 +1113,244 @@ fn imports_and_encodes_deck_codes() {
     // A broken code says so.
     d.ex("import CMAAAAAAAAAACAQAAAVKMAIAAACAEAAAFWYA");
     assert!(d.cmdline().contains("deck code"), "{}", d.cmdline());
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn boxes_are_picked_from_either_window() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.key("$")
+        .key("i")
+        .typed("ogn-42x8 ogn-45x3")
+        .key("enter")
+        .key("enter");
+    d.ex("import tests/fixtures/vex.txt");
+    d.key("%");
+    d.key("F");
+    assert!(
+        d.cmdline().contains("No boxes yet: n makes one"),
+        "{}",
+        d.cmdline()
+    );
+    d.key("n").typed("Vex box").key("enter");
+    d.key("L").typed("vex").key("enter");
+
+    // Back on Unassigned with the cards focused, F says how to pick a box.
+    d.key("k").key("l");
+    d.key("F");
+    assert!(
+        d.cmdline().contains("] (or h, then j/k)"),
+        "{}",
+        d.cmdline()
+    );
+
+    // ] picks the next box without leaving the cards.
+    d.key("]");
+    let s = d.show("box picked from the cards");
+    assert!(d.status().contains("Vex box"), "{}", d.status());
+    assert!(s.contains("▶Vex box"), "{s}");
+    d.key("F");
+    assert!(
+        d.cmdline().contains("Moved 9 cards into \"Vex box\""),
+        "{}",
+        d.cmdline()
+    );
+    d.key("[");
+    assert!(d.show("back to unassigned").contains("▶Unassigned"));
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn collection_lists_a_decks_cards() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.ex("import tests/fixtures/vex.txt");
+    d.ex("close");
+    d.key("$");
+
+    // No deck open: d asks for one.
+    d.key("d");
+    assert_eq!(d.cmdline(), ":compare");
+    d.typed("vex").key("enter");
+    let s = d.show("the vex deck's cards");
+    assert!(s.contains("Calm Rune") && s.contains("Defy"), "{s}");
+    assert!(
+        d.status().contains("vs vex") && d.status().contains("deck cards"),
+        "{}",
+        d.status()
+    );
+    // Every row is a card the deck uses.
+    assert!(s.contains("needs"), "{s}");
+
+    // d again lists every card, still compared with vex.
+    d.key("d");
+    assert!(!d.status().contains("deck cards"), "{}", d.status());
+    d.key("d");
+    assert!(d.status().contains("deck cards"), "{}", d.status());
+
+    // :compare alone goes back to the open deck (none).
+    d.ex("compare");
+    assert!(
+        d.cmdline().contains("Comparing with no deck"),
+        "{}",
+        d.cmdline()
+    );
+    assert!(!d.status().contains("vs vex"), "{}", d.status());
+
+    // :compare from another view comes to the collection.
+    d.key("!");
+    d.ex("compare vex");
+    assert_eq!(d.app.active_view(), View::Collection);
+    assert!(d.status().contains("vs vex"), "{}", d.status());
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn a_search_in_a_box_finds_any_card_to_put_in() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.key("%");
+    d.key("n").typed("Box").key("enter");
+
+    // Janna isn't owned yet: the search still finds her, and a counts the
+    // copy owned as it goes in.
+    d.key("/").typed("Janna").key("enter");
+    let s = d.show("search in an empty box");
+    assert!(s.contains("Janna - Savior"), "{s}");
+    d.key("a");
+    assert!(
+        d.cmdline()
+            .contains("1× Janna - Savior in \"Box\" (now own 1"),
+        "{}",
+        d.cmdline()
+    );
+
+    // Owned and boxed, she can't go in twice.
+    d.key("a");
+    assert!(
+        d.cmdline().contains("own 1, all in \"Box\""),
+        "{}",
+        d.cmdline()
+    );
+
+    // The collection counts her.
+    d.key("$").key("/").typed("Janna").key("enter");
+    let s = d.show("collection");
+    let janna = s.lines().find(|l| l.contains("Janna - Savior")).unwrap();
+    assert!(janna.contains("1   1"), "own 1, 1 boxed: {janna}");
+
+    // Without a search, the box lists only what it holds.
+    d.key("%").key("esc");
+    let s = d.show("box without search");
+    assert!(
+        s.contains("Janna - Savior") && s.contains("1 in box"),
+        "{s}"
+    );
+    d.key("/").typed("zzzz").key("enter");
+    assert!(d.show("no match").contains("No card matches \"zzzz\""));
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn putting_cards_in_works_from_the_box_list() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.key("$")
+        .key("i")
+        .typed("ogn-42x8")
+        .key("enter")
+        .key("enter");
+    d.key("%");
+    d.key("n").typed("Box").key("enter");
+    // o lists the owned cards and moves to them; a puts one in.
+    d.key("o");
+    d.key("a");
+    assert!(
+        d.cmdline().contains("1× Calm Rune in \"Box\""),
+        "{}",
+        d.cmdline()
+    );
+    // a with the box list focused acts on the card cursor too.
+    d.key("h").key("2").key("a");
+    assert!(
+        d.cmdline().contains("3× Calm Rune in \"Box\""),
+        "{}",
+        d.cmdline()
+    );
+    assert!(d.show("three in").contains("3 in box"));
+    let _ = std::fs::remove_file(db);
+}
+
+#[test]
+fn decks_keep_the_tokens_their_cards_make() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.ex("import tests/fixtures/vex.txt").ex("e vex");
+    assert!(d.total() > 0);
+    let before = d.total();
+
+    // Baron Nashor goes in the deck; :tokens finds the Baron Pit he makes.
+    d.key("/").typed("Baron Nashor").key("enter").key("a");
+    assert_eq!(d.total(), before + 1);
+    d.ex("tokens");
+    assert!(
+        // Bandle Scouts' Academy makes Gold, too.
+        d.cmdline()
+            .contains("Tokens added: Gold (SFD-T03), Baron Pit (UNL-T01)"),
+        "{}",
+        d.cmdline()
+    );
+    let deck = d.app.active_deck().unwrap().clone();
+    assert_eq!(deck.token_count("UNL-T01"), 1);
+    assert_eq!(d.total(), before + 1, "tokens aren't in the deck");
+    assert_eq!(deck.tokens_total(), 2);
+    d.key("l").key("G");
+    let s = d.show("deck with its token");
+    assert!(s.contains("Tokens 2") && s.contains("Baron Pit"), "{s}");
+    d.ex("tokens");
+    assert!(
+        d.cmdline().contains("already keeps every token"),
+        "{}",
+        d.cmdline()
+    );
+    d.key("h");
+
+    // a on a token keeps another copy with the tokens; x takes it back.
+    d.key("/").typed("Baron Pit").key("enter").key("a");
+    assert!(
+        d.cmdline()
+            .contains("2× Baron Pit kept with the deck's tokens"),
+        "{}",
+        d.cmdline()
+    );
+    assert_eq!(d.total(), before + 1);
+    d.key("x");
+    assert_eq!(d.app.active_deck().unwrap().token_count("UNL-T01"), 1);
+    // u undoes :tokens like any deck change.
+    d.key("u").key("u");
+    assert_eq!(d.app.active_deck().unwrap().token_count("UNL-T01"), 1);
+    d.key("u");
+    assert_eq!(d.app.active_deck().unwrap().token_count("UNL-T01"), 0);
+    d.key("ctrl+r");
+    assert_eq!(d.app.active_deck().unwrap().token_count("UNL-T01"), 1);
+
+    // The collection counts it as a card the deck needs, and a box fills it.
+    d.key("$").key("/").typed("Baron Pit").key("enter");
+    let s = d.show("collection with the deck's token");
+    let pit = s.lines().find(|l| l.contains("UNL-T01")).unwrap();
+    assert!(pit.contains("-1"), "one to get: {pit}");
+    d.key("a");
+    d.key("%").key("n").typed("Vex box").key("enter");
+    d.key("L").typed("vex").key("enter");
+    d.key("F");
+    let s = d.show("box filled with the token");
+    assert!(d.cmdline().contains("Moved 1 cards"), "{}", d.cmdline());
+    assert!(s.contains("Baron Pit"), "{s}");
+
+    // Tokens survive a restart.
+    let d2 = Driver::new(&db);
+    let deck = d2.app.active_deck().unwrap().clone();
+    assert_eq!(deck.token_count("UNL-T01"), 1);
     let _ = std::fs::remove_file(db);
 }

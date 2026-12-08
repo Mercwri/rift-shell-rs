@@ -42,15 +42,22 @@ pub struct Model {
     boxed: HashMap<String, i32>,
     sets: Vec<CardSet>,
 
+    /// The deck compared with: `compared` if one was chosen, else `open`.
     deck: Option<Deck>,
+    /// The deck open for editing.
+    open: Option<Deck>,
+    /// A deck chosen with `:compare` instead of the open one.
+    compared: Option<Deck>,
     delta: Delta,
 
     /// Name search, as in the library.
     search: String,
     /// The search before a live `/` search began, restored on cancel.
     search_saved: Option<String>,
-    /// Only the open deck's cards it's short of.
+    /// Only the deck's cards it's short of.
     short_only: bool,
+    /// Only the deck's cards (every printing of them).
+    deck_only: bool,
     /// Only printings owned.
     owned_only: bool,
     /// The filter picker's domains, types, rarities and sets.
@@ -76,10 +83,13 @@ impl Model {
             boxed: HashMap::new(),
             sets: Vec::new(),
             deck: None,
+            open: None,
+            compared: None,
             delta: Delta::default(),
             search: String::new(),
             search_saved: None,
             short_only: false,
+            deck_only: false,
             owned_only: false,
             filter: CardFilter::default(),
             picker: None,
@@ -95,6 +105,7 @@ impl Model {
     /// Loads every printing, the collection and what's boxed.
     pub fn load(&mut self) -> Cmd {
         let store = self.store.clone();
+        let compared = self.compared.as_ref().map(|d| d.id.clone());
         Cmd::task(move || {
             let store = store.lock();
             let query = CardQuery {
@@ -111,6 +122,10 @@ impl Model {
                     owned: store.get_collection()?,
                     boxed: store.boxed_totals()?,
                     sets: store.get_all_sets()?,
+                    compared: match &compared {
+                        Some(id) => store.load_deck(id)?,
+                        None => None,
+                    },
                 })
             })();
             Msg::CollectionLoaded(result.map_err(err_string))
@@ -128,18 +143,50 @@ impl Model {
                     self.owned = data.owned;
                     self.boxed = data.boxed;
                     self.sets = data.sets;
-                    self.refresh();
+                    if self.compared.is_some() {
+                        self.compared = data.compared;
+                    }
+                    self.sync_deck();
                 }
             }
         }
         Cmd::None
     }
 
-    /// Compares the collection with `deck` (or nothing).
+    /// The deck open for editing, compared with unless `:compare` chose
+    /// another.
     pub fn set_deck(&mut self, deck: Option<Deck>) {
-        self.deck = deck;
+        self.open = deck;
+        self.sync_deck();
+    }
+
+    /// `:compare {deck}`: compares with `deck` rather than the open one,
+    /// listing only its cards. `None` goes back to the open deck.
+    pub fn compare(&mut self, deck: Option<Deck>) -> Cmd {
+        let note = match &deck {
+            Some(d) => format!("Showing \"{}\"'s cards: d shows every card", d.name),
+            None => match &self.open {
+                Some(d) => format!("Comparing with the open deck, \"{}\"", d.name),
+                None => "Comparing with no deck".into(),
+            },
+        };
+        self.deck_only = deck.is_some();
+        self.compared = deck;
+        self.cursor = 0;
+        self.sync_deck();
+        Cmd::echo(note)
+    }
+
+    /// Whether there's a deck to compare with.
+    pub fn has_deck(&self) -> bool {
+        self.deck.is_some()
+    }
+
+    fn sync_deck(&mut self) {
+        self.deck = self.compared.clone().or_else(|| self.open.clone());
         if self.deck.is_none() {
             self.short_only = false;
+            self.deck_only = false;
         }
         self.refresh();
     }
@@ -177,6 +224,12 @@ impl Model {
     /// The statusline's description of what's listed.
     pub fn crumbs(&self) -> Vec<String> {
         let mut c = filter_crumbs(&self.filter);
+        if let Some(d) = &self.compared {
+            c.push(format!("vs {}", d.name));
+        }
+        if self.deck_only {
+            c.push("deck cards".into());
+        }
         if self.short_only {
             c.push("short for deck".into());
         }
@@ -262,13 +315,27 @@ impl Model {
         }
         if key.is(&keys::SHORT_ONLY) {
             if self.deck.is_none() {
-                return Cmd::error("No deck open: :e {deck} opens one to compare with");
+                return Cmd::error("No deck to compare with: d or :compare {deck} picks one");
             }
             self.short_only = !self.short_only;
             self.cursor = 0;
             self.refresh();
             return Cmd::echo(if self.short_only {
                 "Showing the open deck's cards still to get"
+            } else {
+                "Showing every card"
+            });
+        }
+        if key.is(&keys::DECK_ONLY) {
+            // With no deck, the app asks for one on the command line.
+            if self.deck.is_none() {
+                return Cmd::None;
+            }
+            self.deck_only = !self.deck_only;
+            self.cursor = 0;
+            self.refresh();
+            return Cmd::echo(if self.deck_only {
+                "Showing the deck's cards"
             } else {
                 "Showing every card"
             });
@@ -511,6 +578,7 @@ impl Model {
             })
             .filter(|(_, c)| self.filter.picks(c))
             .filter(|(_, c)| !self.owned_only || self.owned_count(&c.public_code) > 0)
+            .filter(|(_, c)| !self.deck_only || self.delta.get(&c.display_name).is_some())
             .filter(|(_, c)| {
                 // The deck's own printings of the cards it's short of.
                 !self.short_only
@@ -676,7 +744,10 @@ impl Model {
     fn row(&self, card: &Card, cols: &Cols, i: usize) -> Line<'static> {
         let own = self.owned_count(&card.public_code);
         let in_deck = self.deck.as_ref().is_some_and(|d| {
-            d.card_count(&card.public_code) + d.sideboard_count(&card.public_code) > 0
+            d.card_count(&card.public_code)
+                + d.sideboard_count(&card.public_code)
+                + d.token_count(&card.public_code)
+                > 0
         });
         let mut spans = vec![
             line_number(i, self.cursor, cols.num - 1, true),

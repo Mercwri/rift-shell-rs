@@ -56,6 +56,7 @@ pub fn render(m: &Model, frame: &mut Frame, area: Rect) {
         .map(|(c, d)| detail::InDeck {
             copies: d.card_count(&c.public_code),
             sideboard: d.sideboard_count(&c.public_code),
+            tokens: d.token_count(&c.public_code),
             chosen: d.champion.as_deref() == Some(c.public_code.as_str()),
         });
     let diag = card.and_then(|c| m.diagnostics.get(&c.public_code));
@@ -236,7 +237,7 @@ fn render_list(m: &Model, frame: &mut Frame, area: Rect) {
         .map(|(i, card)| {
             let qty = deck.map_or((0, 0), |d| {
                 (
-                    d.card_count(&card.public_code),
+                    d.card_count(&card.public_code) + d.token_count(&card.public_code),
                     d.sideboard_count(&card.public_code),
                 )
             });
@@ -267,7 +268,8 @@ fn row(
         Span::raw(" "),
     ];
 
-    // Sign column: copies in the deck, or dimmed, in the sideboard.
+    // Sign column: copies in the deck (or kept as tokens), or dimmed, in
+    // the sideboard.
     spans.push(if qty > 0 {
         Span::styled(
             fit(&qty.to_string(), SIGN_W),

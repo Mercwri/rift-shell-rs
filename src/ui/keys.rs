@@ -235,6 +235,8 @@ pub mod collection {
     pub const ADD: Binding = Binding(&["a", "+", "ctrl+a"]);
     pub const REMOVE: Binding = Binding(&["x", "-", "delete", "backspace", "ctrl+x"]);
     pub const SHORT_ONLY: Binding = Binding(&["m"]);
+    /// Only the deck's cards; with no deck, opens `:compare `.
+    pub const DECK_ONLY: Binding = Binding(&["d"]);
     pub const OWNED_ONLY: Binding = Binding(&["o"]);
     pub const CLEAR_SEARCH: Binding = Binding(&["esc"]);
     pub const FILTER: Binding = Binding(&["f"]);
@@ -249,6 +251,9 @@ pub mod assignments {
     pub const FOCUS_SWAP: Binding = Binding(&["ctrl+w w", "ctrl+w ctrl+w"]);
     /// In the box list: show its cards.
     pub const OPEN: Binding = Binding(&["enter"]);
+    /// The previous / next box, from either window.
+    pub const PREV_BOX: Binding = Binding(&["["]);
+    pub const NEXT_BOX: Binding = Binding(&["]"]);
     pub const NEW: Binding = Binding(&["n"]);
     pub const RENAME: Binding = Binding(&["r"]);
     pub const DELETE: Binding = Binding(&["D", "x"]);

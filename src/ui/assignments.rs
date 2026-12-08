@@ -223,6 +223,30 @@ impl Model {
             .and_then(|i| self.boxes.get(i))
     }
 
+    /// How to get a box selected, for when an action needs one.
+    pub fn pick_box_hint(&self, action: &str) -> String {
+        if self.boxes.is_empty() {
+            format!("No boxes yet: n makes one, then {action}")
+        } else {
+            format!("Pick a box to {action}: ] (or h, then j/k) selects one")
+        }
+    }
+
+    /// Selects box `i` (0 is "Unassigned").
+    fn select_box(&mut self, i: usize) {
+        let i = i.min(self.boxes.len());
+        if i == self.box_cursor {
+            return;
+        }
+        self.box_cursor = i;
+        self.cursor = 0;
+        self.offset.set(0);
+        if self.selected_box().and_then(|b| self.deck_of(b)).is_none() {
+            self.short_only = false;
+        }
+        self.refresh();
+    }
+
     fn deck_of(&self, b: &StorageBox) -> Option<&Deck> {
         if b.deck_id.is_empty() {
             return None;
@@ -315,7 +339,7 @@ impl Model {
     /// Links the selected box to `deck` (`None` unlinks it).
     pub fn link(&self, deck: Option<&Deck>) -> Cmd {
         let Some(b) = self.selected_box() else {
-            return Cmd::error("Pick a box to link (j/k in the box list)");
+            return Cmd::error(self.pick_box_hint("link"));
         };
         let (id, name) = (b.id.clone(), b.name.clone());
         let (deck_id, note) = match deck {
@@ -331,7 +355,7 @@ impl Model {
     /// Moves free copies into the selected box until it holds its deck.
     fn fill(&mut self) -> Cmd {
         let Some(b) = self.selected_box() else {
-            return Cmd::error("Pick a box to fill");
+            return Cmd::error(self.pick_box_hint("fill"));
         };
         let Some(deck) = self.deck_of(b) else {
             return Cmd::error("This box holds no deck: :link {deck} (or L) names one");
@@ -373,34 +397,54 @@ impl Model {
     }
 
     /// Puts `delta` more copies of the selected card in the selected box
-    /// (negative takes them out). Saved here rather than in the background
-    /// so quick changes land in order.
+    /// (negative takes them out). A card not in the collection at all is
+    /// counted owned as it goes in: it's in hand to be boxed. Saved here
+    /// rather than in the background so quick changes land in order.
     fn move_cards(&mut self, delta: i32) -> Cmd {
         let Some(card) = self.selected_card().cloned() else {
-            return Cmd::None;
+            return if delta > 0 {
+                Cmd::error("No card selected: / finds one to put in")
+            } else {
+                Cmd::None
+            };
         };
         let Some(b) = self.selected_box() else {
-            return Cmd::error("Pick a box to put cards in: h, then j/k");
+            return Cmd::error(self.pick_box_hint("put cards in"));
         };
         let code = card.public_code.clone();
         let have = b.count(&code);
-        let free = self.owned_count(&code) - self.boxed_count(&code);
+        let owned = self.owned_count(&code);
+        let id = b.id.clone();
+        let box_name = b.name.clone();
+        // Not owned yet: own the copies going in.
+        let newly_owned = if delta > 0 && owned == 0 { delta } else { 0 };
+        let free = owned + newly_owned - self.boxed_count(&code);
         let want = (have + delta).clamp(0, have + free.max(0));
         if want == have {
             return if delta > 0 {
                 Cmd::error(format!(
-                    "No free copies of {}: own {}, all in boxes",
+                    "No free copies of {}: own {owned}, all in {}",
                     card.display_name,
-                    self.owned_count(&code)
+                    self.boxes_holding(&code)
                 ))
             } else {
                 Cmd::None
             };
         }
-        let id = b.id.clone();
-        let box_name = b.name.clone();
-        if let Err(e) = self.store.lock().set_boxed(&id, &code, want) {
+        let saved = {
+            let mut store = self.store.lock();
+            let owned_saved = if newly_owned > 0 {
+                store.set_owned(&code, newly_owned)
+            } else {
+                Ok(())
+            };
+            owned_saved.and_then(|()| store.set_boxed(&id, &code, want))
+        };
+        if let Err(e) = saved {
             return Cmd::batch([Cmd::error(format!("{e:#}")), self.load()]);
+        }
+        if newly_owned > 0 {
+            self.owned.insert(code.clone(), newly_owned);
         }
         if let Some(b) = self.boxes.iter_mut().find(|b| b.id == id) {
             if want > 0 {
@@ -411,7 +455,29 @@ impl Model {
         }
         self.boxed = boxed_totals(&self.boxes);
         self.refresh_keeping(&code);
-        Cmd::echo(format!("{want}× {} in \"{box_name}\"", card.display_name))
+        let note = if newly_owned > 0 {
+            format!(" (now own {newly_owned}, counted in the collection)")
+        } else {
+            String::new()
+        };
+        Cmd::echo(format!(
+            "{want}× {} in \"{box_name}\"{note}",
+            card.display_name
+        ))
+    }
+
+    /// The names of the boxes holding `code`, for messages.
+    fn boxes_holding(&self, code: &str) -> String {
+        let names: Vec<String> = self
+            .boxes
+            .iter()
+            .filter(|b| b.count(code) > 0)
+            .map(|b| format!("\"{}\"", b.name))
+            .collect();
+        match names.len() {
+            0 => "boxes".into(),
+            _ => names.join(", "),
+        }
     }
 
     // ── Keys ────────────────────────────────────────────────────────────────
@@ -447,6 +513,16 @@ impl Model {
             };
             return Cmd::None;
         }
+        if key.is(&keys::PREV_BOX) || key.is(&keys::NEXT_BOX) {
+            let n = key.times();
+            let i = if key.is(&keys::NEXT_BOX) {
+                self.box_cursor + n
+            } else {
+                self.box_cursor.saturating_sub(n)
+            };
+            self.select_box(i);
+            return Cmd::None;
+        }
         if let Some(cmd) = self.handle_motion(key) {
             return cmd;
         }
@@ -466,6 +542,8 @@ impl Model {
         if key.is(&keys::OWNED) {
             self.show_owned = !self.show_owned;
             self.cursor = 0;
+            // The cards listed are the ones to act on.
+            self.focus = Focus::Cards;
             self.refresh();
             return Cmd::echo(match (self.show_owned, self.selected_box().is_some()) {
                 (true, _) => "Showing every card owned",
@@ -479,6 +557,7 @@ impl Model {
             }
             self.short_only = !self.short_only;
             self.cursor = 0;
+            self.focus = Focus::Cards;
             self.refresh();
             return Cmd::echo(if self.short_only {
                 "Showing the deck's cards still missing from the box"
@@ -493,10 +572,16 @@ impl Model {
         }
 
         match self.focus {
+            // a in the box list puts the card under the card cursor in,
+            // rather than doing nothing. (x there deletes the box.)
+            Focus::Boxes if key.is(&keys::PUT) => {
+                self.focus = Focus::Cards;
+                self.move_cards(key.times() as i32)
+            }
             Focus::Boxes => {
                 let Some(b) = self.selected_box() else {
                     if key.is(&keys::RENAME) || key.is(&keys::DELETE) {
-                        return Cmd::error("Pick a box: j/k");
+                        return Cmd::error(self.pick_box_hint("change"));
                     }
                     return Cmd::None;
                 };
@@ -574,17 +659,7 @@ impl Model {
             return None;
         };
         match self.focus {
-            Focus::Boxes => {
-                if next != self.box_cursor {
-                    self.box_cursor = next;
-                    self.cursor = 0;
-                    self.offset.set(0);
-                    if self.selected_box().and_then(|b| self.deck_of(b)).is_none() {
-                        self.short_only = false;
-                    }
-                    self.refresh();
-                }
-            }
+            Focus::Boxes => self.select_box(next),
             Focus::Cards => self.cursor = next,
         }
         Some(Cmd::None)
@@ -653,6 +728,10 @@ impl Model {
                             .as_ref()
                             .and_then(|d| d.get(&c.display_name))
                             .is_some_and(|n| n.short() > 0);
+                }
+                // A search looks through every card, to find ones to put in.
+                if !search.is_empty() {
+                    return true;
                 }
                 match (self.show_owned, b) {
                     (true, _) => self.owned_count(code) > 0,
@@ -748,13 +827,19 @@ impl Model {
                 let room = w.saturating_sub(count_w + 1);
                 let deck = deck.map(|d| format!(" → {d}")).unwrap_or_default();
                 let name_w = width(&name).min(room - width(&deck).min(room / 2));
+                // The selected box is marked even while the cards have focus.
+                let selected = i == self.box_cursor;
                 let line = Line::from(vec![
-                    Span::raw(" "),
+                    if selected {
+                        Span::styled("▶", theme::FUNCTION.add_modifier(Modifier::BOLD))
+                    } else {
+                        Span::raw(" ")
+                    },
                     Span::styled(fit(&name, name_w), name_style),
                     Span::styled(fit(&deck, room - name_w), theme::FUNCTION),
                     Span::styled(pad_left(&count.to_string(), count_w), theme::NUMBER),
                 ]);
-                if i == self.box_cursor {
+                if selected && focused {
                     cursor_line(line, w)
                 } else {
                     line
@@ -813,12 +898,17 @@ impl Model {
             Some(" Loading…".to_string())
         } else if self.cards.is_empty() {
             Some(" No cards yet. Load them with :importcards".to_string())
-        } else if self.owned.is_empty() {
+        } else if self.owned.is_empty() && self.search.is_empty() && b.is_some() {
+            Some(" Nothing owned yet: / finds a card to put in (a), or count them in the Collection ($)".to_string())
+        } else if self.owned.is_empty() && self.search.is_empty() {
             Some(" Nothing owned yet: count your cards in the Collection ($)".to_string())
         } else if self.rows.is_empty() {
             Some(match (b, self.show_owned || self.short_only) {
+                _ if !self.search.is_empty() && !self.short_only => {
+                    format!(" No card matches \"{}\"", self.search)
+                }
                 (Some(_), false) => {
-                    " Empty box. o lists owned cards to put in (a), F fills it from its deck".into()
+                    " Empty box. / finds a card to put in (a), o lists owned cards, F fills it from its deck".into()
                 }
                 (None, false) => " Every owned card is in a box".into(),
                 (_, true) if self.short_only => {
@@ -882,6 +972,15 @@ impl Model {
                 Span::styled(" of ", theme::LABEL),
                 Span::styled(owned.to_string(), theme::NUMBER),
                 Span::styled(" copies owned are in no box", theme::LABEL),
+                Span::styled("  ]", theme::FUNCTION),
+                Span::styled(
+                    if self.boxes.is_empty() {
+                        " picks a box (n makes one)"
+                    } else {
+                        " picks a box"
+                    },
+                    theme::COMMENT_STYLE,
+                ),
             ]);
         };
         let mut spans = vec![Span::styled(

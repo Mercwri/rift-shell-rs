@@ -13,15 +13,19 @@ use super::analysis;
 use super::cmdline::{self, CmdLine};
 use super::commands::{self, Command, CompletionSource, Stat, ViewName};
 use super::deckview::{self, Problems, domain_dots, summary};
-use super::keys::{CHORD_PREFIXES, Key, assignments as assign_keys, global, library as lib_keys};
+use super::keys::{
+    CHORD_PREFIXES, Key, assignments as assign_keys, collection as coll_keys, global,
+    library as lib_keys,
+};
 use super::msg::{Cmd, Echo, Level, Msg, PromptKind, err_string};
 use super::text::{split_line, width};
 use super::theme::{self, Mode};
 use super::widgets::{fill, render_lines};
 use super::{assignments, collection, decks, help, library};
 use crate::models::{
-    Board, CARDS_PATH, Card, CardFilter, Catalog, Deck, Snapshot, ValidationResult, Zone,
-    domain_identity, settle_champion, validate_deck,
+    Board, CARDS_PATH, Card, CardFilter, CardQuery, Catalog, Deck, Snapshot, SortField,
+    ValidationResult, Zone, domain_identity, settle_champion, settle_tokens, tokens_made,
+    validate_deck,
 };
 use crate::store::SharedStore;
 
@@ -273,7 +277,9 @@ impl App {
         let mut cmds = vec![self.save_session_cmd(deck.id.clone())];
         // A deck saved before its chosen champion was tracked gets one.
         let cards = self.deck_cards(&deck);
-        if settle_champion(&mut deck, &cards) {
+        // Tokens saved in the deck before they were kept apart move aside.
+        let tokens = settle_tokens(&mut deck, &cards);
+        if settle_champion(&mut deck, &cards) || tokens {
             cmds.push(self.save_deck_cmd(&deck));
         }
         let identity = self.decks.identity(&deck);
@@ -387,6 +393,8 @@ impl App {
         // fills the chosen champion's place.
         let cards = self.deck_cards(&proposed);
         settle_champion(&mut proposed, &cards);
+        // A token is kept with the deck, not in it.
+        let token = board != Board::Tokens && settle_tokens(&mut proposed, &cards);
         // Refuse a card that would itself break a rule. Problems it causes
         // elsewhere (e.g. a new legend putting other cards off-domain) are
         // allowed, and show as diagnostics.
@@ -399,7 +407,15 @@ impl App {
             return Cmd::error(format!("Not added: {}", err.message));
         }
         self.checkpoint();
-        Cmd::batch([self.save_deck_cmd(&proposed), self.set_deck(proposed)])
+        let note = match cards.get(code).filter(|_| token) {
+            Some(c) => Cmd::echo(format!(
+                "{}× {} kept with the deck's tokens",
+                proposed.token_count(code),
+                c.display_name
+            )),
+            None => Cmd::None,
+        };
+        Cmd::batch([self.save_deck_cmd(&proposed), self.set_deck(proposed), note])
     }
 
     fn remove_from_deck(&mut self, code: &str, board: Board) -> Cmd {
@@ -407,6 +423,12 @@ impl App {
             return Cmd::None;
         };
         let mut proposed = deck.clone();
+        // A token comes out of the tokens, wherever x was pressed.
+        let board = if board != Board::Tokens && deck.token_count(code) > 0 {
+            Board::Tokens
+        } else {
+            board
+        };
         proposed.remove_from(board, code);
         if proposed == *deck {
             return Cmd::None;
@@ -416,6 +438,50 @@ impl App {
         settle_champion(&mut proposed, &cards);
         self.checkpoint();
         Cmd::batch([self.save_deck_cmd(&proposed), self.set_deck(proposed)])
+    }
+
+    /// `:tokens`: keeps one of each token the open deck's cards make with
+    /// it.
+    fn add_tokens_made(&mut self) -> Cmd {
+        let Some(deck) = &self.active_deck else {
+            return Self::no_deck();
+        };
+        let query = CardQuery {
+            filter: CardFilter {
+                all_printings: true,
+                ..Default::default()
+            },
+            sort_by: SortField::Code,
+            ..Default::default()
+        };
+        let all = match self.store.lock().query_cards(&query) {
+            Ok(cards) => cards,
+            Err(e) => return Cmd::error(format!("{e:#}")),
+        };
+        let tokens: Vec<Card> = all.into_iter().filter(Card::is_token).collect();
+        let cards = self.deck_cards(deck);
+        let made = tokens_made(deck, &cards, &tokens);
+        if made.is_empty() {
+            return Cmd::echo(if deck.tokens.is_empty() {
+                "No tokens to add: the deck's cards make none"
+            } else {
+                "The deck already keeps every token its cards make"
+            });
+        }
+        let mut proposed = deck.clone();
+        for t in &made {
+            proposed.add_to(Board::Tokens, &t.public_code);
+        }
+        let names: Vec<String> = made
+            .iter()
+            .map(|t| format!("{} ({})", t.display_name, t.public_code))
+            .collect();
+        self.checkpoint();
+        Cmd::batch([
+            self.save_deck_cmd(&proposed),
+            self.set_deck(proposed),
+            Cmd::echo(format!("Tokens added: {}", names.join(", "))),
+        ])
     }
 
     fn undo_redo(&mut self, redo: bool) -> Cmd {
@@ -572,10 +638,21 @@ impl App {
         }
         if self.view == View::Assignments && key.is(&assign_keys::LINK) {
             if self.assignments.selected_box().is_none() {
-                return Cmd::error("Pick a box to link (j/k in the box list)");
+                return Cmd::error(self.assignments.pick_box_hint("link"));
             }
             self.cmdline = Some(
                 CmdLine::new(cmdline::Kind::Command, self.cmd_history.clone()).with_text("link "),
+            );
+            return Cmd::None;
+        }
+        // d with no deck to compare with: name one.
+        if self.view == View::Collection
+            && key.is(&coll_keys::DECK_ONLY)
+            && !self.collection.has_deck()
+        {
+            self.cmdline = Some(
+                CmdLine::new(cmdline::Kind::Command, self.cmd_history.clone())
+                    .with_text("compare "),
             );
             return Cmd::None;
         }
@@ -877,6 +954,23 @@ impl App {
                 Err(e) => Cmd::error(e),
             },
             Command::Unlink => self.assignments.link(None),
+            Command::Compare(name) => {
+                let deck = match name.as_str() {
+                    "" => None,
+                    name => match self.decks.find(name) {
+                        Ok(deck) => Some(deck),
+                        Err(e) => return Cmd::error(e),
+                    },
+                };
+                // Chosen first, so the reload a view switch starts keeps it.
+                let note = self.collection.compare(deck);
+                let load = if self.view == View::Collection {
+                    Cmd::None
+                } else {
+                    self.switch_view(View::Collection)
+                };
+                Cmd::batch([note, load])
+            }
             Command::Search(text) => {
                 self.view = View::Library;
                 self.library.search_commit(&text)
@@ -955,6 +1049,7 @@ impl App {
                 };
                 Cmd::batch([load, self.analysis.draw()])
             }
+            Command::Tokens => self.add_tokens_made(),
             Command::Undo => self.undo_redo(false),
             Command::Redo => self.undo_redo(true),
             Command::Help => {
