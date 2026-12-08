@@ -16,6 +16,7 @@ dirs = "7.0.0"
 image = { version = "0.25.10", default-features = false, features = ["png", "webp", "jpeg"] }
 rand = "0.10.4"
 ratatui = "0.30.2"
+ratatui-image = { version = "12.0.0", default-features = false, features = ["crossterm"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

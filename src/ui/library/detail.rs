@@ -9,7 +9,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
-use super::art::{art_dims, overlay_line, render_art_frame, scrim};
+use super::art::{art_dims, overlay_line, render_art_cells, render_art_frame, scrim};
 use crate::models::{Card, MAX_COPIES_PER_CARD, Orientation, RUNE_DECK_SIZE, Zone};
 use crate::ui::deckview::domain_dots;
 use crate::ui::syntax::{highlight, wrap};
@@ -634,7 +634,11 @@ pub fn render_hover(
         aw as u16 + 2,
         ah as u16 + 2,
     );
-    render_art_frame(frame, inner, image, aw, ah, landscape);
+    if with_text {
+        render_art_cells(frame, inner, image, aw, ah, landscape);
+    } else {
+        render_art_frame(frame, inner, image, aw, ah, landscape);
+    }
     if with_text {
         let rect = Rect::new(inner.x, inner.y, aw as u16, ah as u16).intersection(inner);
         overlay_text(frame, rect, card, landscape);

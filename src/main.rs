@@ -263,6 +263,8 @@ fn main() {
     let mut app = App::new(SharedStore::new(store), image_dir);
 
     let mut terminal = ratatui::init();
+    // Before any events are read: the terminal answers on stdin.
+    rift_shell::ui::init_graphics();
     let _ = execute!(stdout(), EnableBracketedPaste);
     let result = run(&mut terminal, &mut app);
     let _ = execute!(stdout(), DisableBracketedPaste);

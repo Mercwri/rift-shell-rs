@@ -1,40 +1,90 @@
-//! Card art: rendering cached images as half-block characters, and fetching
-//! missing art from the URL in the card data (Riot's CDN).
+//! Card art: rendering cached images, and fetching missing art from the URL
+//! in the card data (Riot's CDN).
+//!
+//! Terminals that speak the kitty graphics protocol (Ghostty, kitty) get the
+//! art at full resolution; everywhere else it's drawn with half-block
+//! characters. Text laid over the art always uses half-blocks, since it
+//! needs the art's colours in each cell.
 
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 use anyhow::{Context, Result, bail};
 use image::{DynamicImage, RgbaImage, imageops::FilterType};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Alignment, Rect};
+use ratatui::layout::{Alignment, Rect, Size};
 use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph};
+use ratatui_image::picker::{Picker, ProtocolType};
+use ratatui_image::protocol::Protocol;
+use ratatui_image::{Image, Resize};
 
 use crate::ui::theme;
+
+/// The terminal's image support, found once at startup by [`init_graphics`].
+/// Unset (tests, `RIFT_GRAPHICS=off`, or no kitty graphics) means half-blocks.
+static GRAPHICS: OnceLock<Picker> = OnceLock::new();
+
+/// Asks the terminal whether it can show images. Call after entering raw
+/// mode and before reading any events: the answer comes back on stdin.
+///
+/// Only the kitty protocol is used. Its images sit in the cells as Unicode
+/// placeholders, so floats drawn over the art and redraws behave like text;
+/// sixel and iTerm2 images don't survive ratatui's partial redraws.
+/// `RIFT_GRAPHICS=off` keeps half-blocks.
+pub fn init_graphics() {
+    if std::env::var("RIFT_GRAPHICS")
+        .is_ok_and(|v| matches!(v.as_str(), "off" | "0" | "halfblocks"))
+    {
+        return;
+    }
+    if let Ok(picker) = Picker::from_query_stdio()
+        && picker.protocol_type() == ProtocolType::Kitty
+    {
+        let _ = GRAPHICS.set(picker);
+    }
+}
+
+/// A cell's height over its width: 2 for half-blocks' square sub-pixels,
+/// or the font's real shape when images are shown.
+fn cell_aspect() -> f64 {
+    GRAPHICS.get().map_or(2.0, |p| {
+        let f = p.font_size();
+        if f.width == 0 {
+            2.0
+        } else {
+            f64::from(f.height) / f64::from(f.width)
+        }
+    })
+}
 
 /// The character dimensions of the art frame.
 ///
 /// A trading card is 63×88 mm. In half-block terminal coordinates each cell
-/// holds 2 square sub-pixels, giving H/W ≈ 0.698. The art fills `frame_w`
-/// and derives its height from the ratio; if that exceeds `max_h` both axes
-/// shrink proportionally so the card shape is preserved. Landscape cards
+/// holds 2 square sub-pixels, giving H/W ≈ 0.698 (with images shown, the
+/// font's own cell shape is used). The art fills `frame_w` and derives its
+/// height from the ratio; if that exceeds `max_h` both axes shrink
+/// proportionally so the card shape is preserved. Landscape cards
 /// (battlefields) are 88×63.
 pub fn art_dims(frame_w: i32, max_h: i32, landscape: bool) -> (i32, i32) {
+    dims_for(frame_w, max_h, landscape, cell_aspect())
+}
+
+fn dims_for(frame_w: i32, max_h: i32, landscape: bool, aspect: f64) -> (i32, i32) {
     let (w_mm, h_mm) = if landscape {
         (88.0, 63.0)
     } else {
         (63.0, 88.0)
     };
     let mut art_w = frame_w;
-    let mut art_h = ((f64::from(art_w) * h_mm / w_mm / 2.0 + 0.5) as i32).max(1);
+    let mut art_h = ((f64::from(art_w) * h_mm / w_mm / aspect + 0.5) as i32).max(1);
     if max_h > 0 && art_h > max_h {
         art_h = max_h;
-        art_w = ((f64::from(art_h) * w_mm / h_mm * 2.0 + 0.5) as i32).max(1);
+        art_w = ((f64::from(art_h) * w_mm / h_mm * aspect + 0.5) as i32).max(1);
     }
     (art_w, art_h)
 }
@@ -72,9 +122,53 @@ fn resized_art(path: &Path, w: u32, h: u32) -> Option<Arc<RgbaImage>> {
     Some(img)
 }
 
+/// Encoded images keyed like [`ART_CACHE`]. Each holds the image ready to
+/// send, which is sent to the terminal on its first draw only.
+static GRAPHIC_CACHE: LazyLock<Mutex<HashMap<String, Arc<Protocol>>>> =
+    LazyLock::new(Default::default);
+
+/// Encoded images kept before the cache starts over; each is a few MB.
+const GRAPHIC_CACHE_MAX: usize = 48;
+
+/// The art at `path` encoded to fill `w`×`h` cells, or `None` when the
+/// terminal shows no images or the art isn't on disk.
+fn graphic(path: &Path, w: u16, h: u16) -> Option<Arc<Protocol>> {
+    let picker = GRAPHICS.get()?;
+    let key = format!("{}:{w}x{h}", path.display());
+    let mut cache = GRAPHIC_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = cache.get(&key) {
+        return Some(p.clone());
+    }
+    let src = decode_image(path)?;
+    // Scale here with a smooth filter, to the largest size that fits the
+    // cells, so the protocol has nothing left to resize.
+    let font = picker.font_size();
+    let (max_w, max_h) = (
+        u32::from(w) * u32::from(font.width),
+        u32::from(h) * u32::from(font.height),
+    );
+    let scale =
+        (f64::from(max_w) / f64::from(src.width())).min(f64::from(max_h) / f64::from(src.height()));
+    let (pw, ph) = (
+        ((f64::from(src.width()) * scale) as u32).clamp(1, max_w.max(1)),
+        ((f64::from(src.height()) * scale) as u32).clamp(1, max_h.max(1)),
+    );
+    let img = src.resize_exact(pw, ph, FilterType::Triangle);
+    let proto = picker
+        .new_protocol(img, Size::new(w, h), Resize::Fit(None))
+        .ok()?;
+    if cache.len() >= GRAPHIC_CACHE_MAX {
+        cache.clear();
+    }
+    let proto = Arc::new(proto);
+    cache.insert(key, proto.clone());
+    Some(proto)
+}
+
 /// Draws the card art at the top-left of `area`, `frame_w` cells wide and at
-/// most `max_h` rows tall (0 = no cap). Falls back to a placeholder box when
-/// the image is absent. Returns the rows used.
+/// most `max_h` rows tall (0 = no cap), as an image where the terminal
+/// shows them. Falls back to a placeholder box when the image is absent.
+/// Returns the rows used.
 pub fn render_art_frame(
     frame: &mut Frame,
     area: Rect,
@@ -85,7 +179,34 @@ pub fn render_art_frame(
 ) -> u16 {
     let (art_w, art_h) = art_dims(frame_w, max_h, landscape);
     let rect = Rect::new(area.x, area.y, art_w as u16, art_h as u16).intersection(area);
+    if let Some(proto) = image_path.and_then(|p| graphic(p, rect.width, rect.height)) {
+        frame.render_widget(Image::new(&proto).allow_clipping(true), rect);
+        return art_h as u16;
+    }
+    render_halfblocks(frame, rect, image_path, (art_w, art_h))
+}
 
+/// Like [`render_art_frame`], but always in half-blocks, for art that text
+/// is laid over with [`scrim`] and [`overlay_line`].
+pub fn render_art_cells(
+    frame: &mut Frame,
+    area: Rect,
+    image_path: Option<&Path>,
+    frame_w: i32,
+    max_h: i32,
+    landscape: bool,
+) -> u16 {
+    let (art_w, art_h) = art_dims(frame_w, max_h, landscape);
+    let rect = Rect::new(area.x, area.y, art_w as u16, art_h as u16).intersection(area);
+    render_halfblocks(frame, rect, image_path, (art_w, art_h))
+}
+
+fn render_halfblocks(
+    frame: &mut Frame,
+    rect: Rect,
+    image_path: Option<&Path>,
+    (art_w, art_h): (i32, i32),
+) -> u16 {
     // Half-blocks: 2 sub-pixel rows per character cell.
     let img = image_path.and_then(|p| resized_art(p, art_w as u32, art_h as u32 * 2));
     match img {
@@ -254,8 +375,10 @@ mod tests {
 
     #[test]
     fn dims_keep_card_ratio() {
-        assert_eq!(art_dims(40, 0, false), (40, 28));
-        assert_eq!(art_dims(40, 14, false), (20, 14));
-        assert_eq!(art_dims(40, 0, true), (40, 14));
+        assert_eq!(dims_for(40, 0, false, 2.0), (40, 28));
+        assert_eq!(dims_for(40, 14, false, 2.0), (20, 14));
+        assert_eq!(dims_for(40, 0, true, 2.0), (40, 14));
+        // A taller font needs fewer rows for the same width.
+        assert_eq!(dims_for(40, 0, false, 2.5), (40, 22));
     }
 }

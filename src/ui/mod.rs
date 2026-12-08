@@ -23,4 +23,5 @@ mod widgets;
 
 pub use app::{App, View};
 pub use keys::Key;
+pub use library::art::init_graphics;
 pub use msg::{Cmd, Msg};

@@ -50,7 +50,7 @@ On first run, type `:importcards` to load the card data into the local database.
 
 To pick up new cards and errata, `:updatecards` fetches the latest card data from Riot's card gallery, saves it as `cards.json` in the app's data directory and imports it. From a shell, `rift-shell update-cards [file]` fetches it into `data/cards.json` (or `file`) instead, which is how the repository's snapshot is refreshed.
 
-The database lives in the user data directory: `~/.local/share/rift-shell/` on Linux, `~/Library/Application Support/rift-shell/` on macOS, `%APPDATA%\rift-shell\` on Windows. Card art is downloaded from the URL in the card data as it's first shown, and cached in its `images/` folder.
+The database lives in the user data directory: `~/.local/share/rift-shell/` on Linux, `~/Library/Application Support/rift-shell/` on macOS, `%APPDATA%\rift-shell\` on Windows. Card art is downloaded from the URL in the card data as it's first shown, and cached in its `images/` folder. Terminals with the kitty graphics protocol (Ghostty, kitty) show the art as real images; others draw it in half-block characters, as does `K` with the text laid over it. Set `RIFT_GRAPHICS=off` to always use half-blocks.
 
 ## Syncing with Cloudflare D1
 
