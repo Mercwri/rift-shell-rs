@@ -1185,7 +1185,7 @@ impl App {
         }
         right.push(Span::styled(
             "  RIFT SHELL ",
-            theme::TABLINE.fg(theme::BLUE).add_modifier(Modifier::BOLD),
+            theme::TABLINE.fg(theme::FG).add_modifier(Modifier::BOLD),
         ));
         let line = split_line(left, right, area.width.into(), theme::TABLINE);
         render_lines(frame, area, vec![line], theme::TABLINE);

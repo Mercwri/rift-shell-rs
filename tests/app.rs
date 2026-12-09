@@ -1379,7 +1379,11 @@ fn library_lists_only_cards_owned() {
 
     // o again lists every card.
     d.key("o");
-    assert!(d.cmdline().contains("Showing every card"), "{}", d.cmdline());
+    assert!(
+        d.cmdline().contains("Showing every card"),
+        "{}",
+        d.cmdline()
+    );
     assert!(!d.status().contains("owned"), "{}", d.status());
     assert!(d.show("library, every card").contains("Brazen Buccaneer"));
 

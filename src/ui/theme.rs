@@ -1,9 +1,11 @@
 //! The colour scheme, expressed as Neovim-style highlight groups.
 //!
-//! The palette is Tokyo Night ("night"). Editor chrome uses the names Neovim
-//! gives its highlight groups (`CursorLine`, `WinSeparator`, `Pmenu`, …) and
-//! card text uses treesitter capture names (`@keyword`, `@string`, …) so the
-//! screens read like a highlighted buffer.
+//! The palette follows the Bloomberg Terminal: amber text on black, navy
+//! header bars, white and yellow for figures, and the terminal's red, green,
+//! blue and cyan accents. Editor chrome uses the names Neovim gives its
+//! highlight groups (`CursorLine`, `WinSeparator`, `Pmenu`, …) and card text
+//! uses treesitter capture names (`@keyword`, `@string`, …) so the screens
+//! read like a highlighted buffer.
 
 use ratatui::style::{Color, Modifier, Style};
 
@@ -15,25 +17,32 @@ const fn hex(v: u32) -> Color {
 
 // ── Palette ──────────────────────────────────────────────────────────────────
 
-pub const BG: Color = hex(0x1a1b26);
-pub const BG_DARK: Color = hex(0x16161e);
-pub const BG_HIGHLIGHT: Color = hex(0x292e42);
-pub const BG_SEL: Color = hex(0x343a55);
-pub const FG: Color = hex(0xc0caf5);
-pub const FG_DARK: Color = hex(0xa9b1d6);
-pub const FG_GUTTER: Color = hex(0x3b4261);
-pub const COMMENT: Color = hex(0x565f89);
-pub const DARK5: Color = hex(0x737aa2);
-pub const BLUE: Color = hex(0x7aa2f7);
-pub const BLUE1: Color = hex(0x2ac3de);
-pub const BLUE5: Color = hex(0x89ddff);
-pub const CYAN: Color = hex(0x7dcfff);
-pub const MAGENTA: Color = hex(0xbb9af7);
-pub const ORANGE: Color = hex(0xff9e64);
-pub const YELLOW: Color = hex(0xe0af68);
-pub const GREEN: Color = hex(0x9ece6a);
-pub const RED: Color = hex(0xf7768e);
-pub const BORDER_HL: Color = hex(0x27a1b9);
+pub const BG: Color = hex(0x000000);
+/// Floats, the tabline and the statusline: just off black.
+pub const BG_DARK: Color = hex(0x121212);
+/// The cursor line: a dark navy band.
+pub const BG_HIGHLIGHT: Color = hex(0x14254a);
+pub const BG_SEL: Color = hex(0x1f3d78);
+/// Header bars.
+pub const NAVY: Color = hex(0x0a2456);
+/// Amber, the terminal's text colour.
+pub const FG: Color = hex(0xfb8b1e);
+pub const FG_DARK: Color = hex(0xf5b56a);
+pub const FG_GUTTER: Color = hex(0x4a3418);
+pub const COMMENT: Color = hex(0x8a7558);
+/// Grey labels.
+pub const DARK5: Color = hex(0xa6a6a6);
+pub const WHITE: Color = hex(0xffffff);
+pub const BLUE: Color = hex(0x4c9aff);
+pub const BLUE1: Color = hex(0x6fb4ff);
+pub const BLUE5: Color = hex(0xa3ccff);
+pub const CYAN: Color = hex(0x4af6c3);
+pub const MAGENTA: Color = hex(0xe36bff);
+pub const ORANGE: Color = hex(0xff5f1f);
+pub const YELLOW: Color = hex(0xffe500);
+pub const GREEN: Color = hex(0x3ddc6b);
+pub const RED: Color = hex(0xff433d);
+pub const BORDER_HL: Color = FG;
 
 const BOLD: Modifier = Modifier::BOLD;
 
@@ -42,30 +51,31 @@ const BOLD: Modifier = Modifier::BOLD;
 pub const NORMAL: Style = Style::new().bg(BG).fg(FG);
 pub const CURSOR_LINE: Style = Style::new().bg(BG_HIGHLIGHT);
 pub const LINE_NR: Style = Style::new().fg(FG_GUTTER);
-pub const CURSOR_LINE_NR: Style = Style::new().fg(ORANGE).add_modifier(BOLD);
+pub const CURSOR_LINE_NR: Style = Style::new().fg(YELLOW).add_modifier(BOLD);
 pub const WIN_SEPARATOR: Style = Style::new().bg(BG).fg(FG_GUTTER);
-/// The title row of the focused window.
-pub const WINBAR: Style = Style::new().bg(BG_DARK).fg(FG).add_modifier(BOLD);
+/// The title row of the focused window: white on a navy bar.
+pub const WINBAR: Style = Style::new().bg(NAVY).fg(WHITE).add_modifier(BOLD);
 /// The title row of an unfocused window.
 pub const WINBAR_NC: Style = Style::new().bg(BG_DARK).fg(DARK5);
 pub const NON_TEXT: Style = Style::new().fg(FG_GUTTER);
-pub const TITLE: Style = Style::new().fg(BLUE).add_modifier(BOLD);
+pub const TITLE: Style = Style::new().fg(YELLOW).add_modifier(BOLD);
 
 pub const TABLINE: Style = Style::new().bg(BG_DARK).fg(DARK5);
-pub const TABLINE_SEL: Style = Style::new().bg(BG).fg(FG).add_modifier(BOLD);
-pub const TABLINE_INDICATOR: Style = Style::new().bg(BG).fg(BLUE);
+/// The current view's tab: black on amber, like a function key.
+pub const TABLINE_SEL: Style = Style::new().bg(FG).fg(BG).add_modifier(BOLD);
+pub const TABLINE_INDICATOR: Style = Style::new().bg(FG).fg(ORANGE);
 
 pub const STATUS_LINE: Style = Style::new().bg(BG_DARK).fg(FG_DARK);
 /// Lualine's "b" section, beside the mode block.
-pub const STATUS_B: Style = Style::new().bg(FG_GUTTER).fg(BLUE);
+pub const STATUS_B: Style = Style::new().bg(NAVY).fg(WHITE);
 pub const STATUS_DIM: Style = Style::new().bg(BG_DARK).fg(DARK5);
 
 pub const PMENU: Style = Style::new().bg(BG_DARK).fg(FG);
-pub const PMENU_SEL: Style = Style::new().bg(BG_SEL).fg(FG).add_modifier(BOLD);
+pub const PMENU_SEL: Style = Style::new().bg(BG_SEL).fg(WHITE).add_modifier(BOLD);
 pub const PMENU_EXTRA: Style = Style::new().fg(COMMENT);
 pub const FLOAT: Style = Style::new().bg(BG_DARK).fg(FG);
 pub const FLOAT_BORDER: Style = Style::new().bg(BG_DARK).fg(BORDER_HL);
-pub const FLOAT_TITLE: Style = Style::new().bg(BG_DARK).fg(BORDER_HL).add_modifier(BOLD);
+pub const FLOAT_TITLE: Style = Style::new().bg(BG_DARK).fg(YELLOW).add_modifier(BOLD);
 
 pub const MSG_ERROR: Style = Style::new().fg(RED);
 pub const MSG_WARN: Style = Style::new().fg(YELLOW);
@@ -78,12 +88,13 @@ pub const KEYWORD: Style = Style::new().fg(MAGENTA);
 pub const FUNCTION: Style = Style::new().fg(BLUE);
 pub const STRING: Style = Style::new().fg(GREEN);
 pub const TYPE: Style = Style::new().fg(BLUE1);
-pub const NUMBER: Style = Style::new().fg(ORANGE);
+/// Figures read in white, as prices do.
+pub const NUMBER: Style = Style::new().fg(WHITE);
 pub const CONSTANT: Style = Style::new().fg(DARK5);
 pub const PUNCT: Style = Style::new().fg(BLUE5);
 pub const LABEL: Style = Style::new().fg(DARK5);
 /// A figure that leads, like a chart's counts.
-pub const FG_BOLD: Style = Style::new().fg(FG).add_modifier(BOLD);
+pub const FG_BOLD: Style = Style::new().fg(WHITE).add_modifier(BOLD);
 pub const VARIABLE: Style = Style::new().fg(FG);
 /// Game icons in card text: energy, might, exhaust and rune symbols.
 pub const ICON: Style = Style::new().fg(YELLOW);
@@ -215,7 +226,7 @@ impl Mode {
 
     pub fn style(self) -> Style {
         let bg = match self {
-            Mode::Normal => BLUE,
+            Mode::Normal => FG,
             Mode::Command => YELLOW,
             Mode::Insert => GREEN,
             Mode::Picker => MAGENTA,

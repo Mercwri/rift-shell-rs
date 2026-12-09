@@ -262,7 +262,7 @@ Riot's gallery has errors, which rift-shell works around when the data is loaded
 | `src/ui/library/`, `decks/`, `analysis.rs`, `collection.rs`, `assignments.rs` | The five views |
 | `src/ui/deckview.rs` | The deck window shared by the library and the deck list |
 | `src/ui/syntax.rs` | Card-text highlighting, icon glyphs and span-aware word wrapping |
-| `src/ui/theme.rs`, `widgets.rs` | Highlight groups (Tokyo Night) and window primitives |
+| `src/ui/theme.rs`, `widgets.rs` | Highlight groups (Bloomberg Terminal colours) and window primitives |
 | `assets/` | The PNG export fonts, the card data corrections and the ban list, compiled into the binary |
 | `data/cards.json` | The card data snapshot |
 | `assets/corrections.json` | Corrections to Riot's card data |
