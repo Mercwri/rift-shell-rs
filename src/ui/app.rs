@@ -286,6 +286,8 @@ impl App {
         if filter_playable && !identity.is_empty() {
             cmds.push(self.library.apply_filter(CardFilter {
                 identity,
+                // Building from what you own carries over to the next deck.
+                owned: self.library.current_filter().owned,
                 ..Default::default()
             }));
         }

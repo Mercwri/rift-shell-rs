@@ -7,7 +7,7 @@ The interface follows Neovim conventions: a tabline, split windows with winbars,
 
 ## Features
 
-- **Library**: browse every card with relative line numbers, filter by domain, type, rarity, set, tag and energy/power/might, and search by name as you type. `gd` lists the selected card's champion cards (its legends, champion units and signature cards), and `Ctrl-O` jumps back. Alternate-art, signature and overnumbered printings are hidden until `P`.
+- **Library**: browse every card with relative line numbers, filter by domain, type, rarity, set, tag and energy/power/might, and search by name as you type. `gd` lists the selected card's champion cards (its legends, champion units and signature cards), and `Ctrl-O` jumps back. Alternate-art, signature and overnumbered printings are hidden until `P`, and `o` narrows the list to cards you own.
 - **Card detail**: art beside the card's stats, with rules text highlighted: `[Keywords]`, `[Action]`/`[Reaction]`, numbers, reminder text, and the game's icons drawn as glyphs (`⑥` energy, `▲■●◆★✚` domain runes, `✦` any rune, `⚔` might, `↷` exhaust). `K` shows the art full size, with the card's text laid over it roughly where the printed card has it (`t` toggles it).
 - **Deck window**: the open deck grouped into legend, chosen champion, units, spells, gear, battlefields, runes and sideboard, with legend/rune/battlefield counts and an energy chart. Rule breaks show as signs beside the cards involved, and `u`/`Ctrl-R` undo and redo edits.
 - **Chosen champion**: the copy of a champion unit matching the legend that starts the game set aside. It counts toward the 40 and the copy limit but is kept apart: its own group, its own decklist section, and never drawn in sample hands. A matching champion unit becomes the chosen champion when there isn't one (including when you add the legend afterwards); other champion units are ordinary units.
@@ -103,6 +103,7 @@ Sync copies the whole set of decks, collection and boxes one way; it doesn't mer
 | `C` | Clear all filters |
 | `F` | Turn filters off and on |
 | `P` | Show or hide alternate printings |
+| `o` | Only cards in your collection (any printing; each printing with `P`) |
 | `gd` | The selected card's champion cards |
 | `Ctrl-O` | Back to where `gd` came from |
 | `K` | The card's art, full size, with its text over it |

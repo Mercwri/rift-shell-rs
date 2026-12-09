@@ -29,6 +29,7 @@ const LIBRARY: Section = (
         ("K", "card art, full size"),
         ("t", "(in K) card text over the art on / off"),
         ("P", "alternate printings on / off"),
+        ("o", "only cards owned on / off"),
         ("C-e C-y", "scroll the card text"),
         ("a + ⏎", "add a copy to the deck"),
         ("x - ⌫", "remove a copy"),

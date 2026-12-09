@@ -460,6 +460,16 @@ impl Model {
             };
             return Cmd::batch([self.load_cards(true), Cmd::echo(note)]);
         }
+        if key.is(&keys::OWNED_ONLY) {
+            self.filter.owned = !self.filter.owned;
+            self.filters_active = true;
+            let note = if self.filter.owned {
+                "Showing cards owned"
+            } else {
+                "Showing every card"
+            };
+            return Cmd::batch([self.load_cards(true), Cmd::echo(note)]);
+        }
         if key.is(&keys::TOGGLE_FILTERS) {
             self.filters_active = !self.filters_active;
             let note = if self.filters_active {
@@ -737,6 +747,9 @@ pub fn filter_crumbs(f: &CardFilter) -> Vec<String> {
     }
     if f.all_printings {
         parts.push("all printings".into());
+    }
+    if f.owned {
+        parts.push("owned".into());
     }
     if !f.name.is_empty() {
         parts.push(format!("/{}", f.name));

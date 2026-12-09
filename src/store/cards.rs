@@ -91,6 +91,17 @@ impl Store {
         if f.exclude_tokens {
             conditions.push("COALESCE(c.supertype, '') != 'Token'".into());
         }
+        if f.owned {
+            // Owning any printing of a card counts, as in the collection's
+            // deck comparison; with every printing listed, each stands alone.
+            conditions.push(if f.all_printings {
+                "EXISTS (SELECT 1 FROM collection o WHERE o.card_code = c.card_code)".into()
+            } else {
+                "EXISTS (SELECT 1 FROM collection o JOIN cards p ON p.card_code = o.card_code \
+                 WHERE p.display_name = c.display_name)"
+                    .into()
+            });
+        }
         if !f.all_printings {
             conditions.push(
                 "c.alternate_art = 0 AND c.signature_print = 0 AND c.overnumbered = 0".into(),

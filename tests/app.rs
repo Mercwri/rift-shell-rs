@@ -1354,3 +1354,37 @@ fn decks_keep_the_tokens_their_cards_make() {
     assert_eq!(deck.token_count("UNL-T01"), 1);
     let _ = std::fs::remove_file(db);
 }
+
+#[test]
+fn library_lists_only_cards_owned() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+
+    // Own some Calm Runes, then show only what's owned in the library.
+    d.key("$")
+        .key("/")
+        .typed("Calm Rune")
+        .key("enter")
+        .key("2")
+        .key("a");
+    d.key("!").key("o");
+    assert!(
+        d.cmdline().contains("Showing cards owned"),
+        "{}",
+        d.cmdline()
+    );
+    assert!(d.status().contains("owned"), "{}", d.status());
+    let s = d.show("library, owned only");
+    assert!(s.contains("Calm Rune") && !s.contains("Chaos Rune"), "{s}");
+
+    // o again lists every card.
+    d.key("o");
+    assert!(d.cmdline().contains("Showing every card"), "{}", d.cmdline());
+    assert!(!d.status().contains("owned"), "{}", d.status());
+    assert!(d.show("library, every card").contains("Brazen Buccaneer"));
+
+    // With nothing matching, the message says how to get back.
+    d.key("o").key("/").typed("Jinx").key("enter");
+    assert!(d.show("no owned Jinx").contains("No cards owned match"));
+    let _ = std::fs::remove_file(db);
+}

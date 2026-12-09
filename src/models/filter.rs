@@ -35,6 +35,10 @@ pub struct CardFilter {
     /// signature cards. Empty means "any".
     pub champion: String,
 
+    /// Only cards in the collection: any printing of the name, or with
+    /// every printing listed, that printing itself.
+    pub owned: bool,
+
     /// Exclude tokens from results.
     pub exclude_tokens: bool,
 
@@ -57,6 +61,7 @@ impl CardFilter {
             || !self.set_codes.is_empty()
             || !self.tag.is_empty()
             || self.all_printings
+            || self.owned
     }
 
     /// Whether `card` passes the filter picker's criteria (domains, types,

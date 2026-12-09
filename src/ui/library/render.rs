@@ -206,7 +206,12 @@ fn render_list(m: &Model, frame: &mut Frame, area: Rect) {
     } else if !m.loaded {
         Some(Line::styled(" Loading cards…", theme::COMMENT_STYLE))
     } else if m.cards.is_empty() {
-        Some(if m.filters_active && m.filter.has_any() {
+        Some(if m.filters_active && m.filter.owned {
+            Line::styled(
+                " No cards owned match. o shows every card, C clears filters",
+                theme::COMMENT_STYLE,
+            )
+        } else if m.filters_active && m.filter.has_any() {
             Line::styled(
                 " No cards match. C clears filters, Esc clears the search",
                 theme::COMMENT_STYLE,

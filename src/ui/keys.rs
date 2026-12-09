@@ -202,6 +202,7 @@ pub mod library {
     /// In the art float: card text over the art on / off.
     pub const HOVER_TEXT: Binding = Binding(&["t"]);
     pub const PRINTINGS: Binding = Binding(&["P"]);
+    pub const OWNED_ONLY: Binding = Binding(&["o"]);
     /// Scroll the card detail's text.
     pub const SCROLL_DOWN: Binding = Binding(&["ctrl+e"]);
     pub const SCROLL_UP: Binding = Binding(&["ctrl+y"]);
