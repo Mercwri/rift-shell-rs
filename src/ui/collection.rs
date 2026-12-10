@@ -17,14 +17,16 @@ use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 
 use crate::models::{
-    Card, CardFilter, CardQuery, CardSet, Deck, Delta, SortField, entry_matches, parse_entries,
+    Card, CardFilter, CardQuery, CardSet, Deck, Delta, SortField, SortOrder, entry_matches,
+    parse_entries,
 };
 use crate::store::SharedStore;
 use crate::ui::deckview::domain_dots;
 use crate::ui::keys::{Key, collection as keys, nav};
 use crate::ui::library::filter::{FilterPicker, Picked};
-use crate::ui::library::filter_crumbs;
+use crate::ui::library::{filter_crumbs, sort_crumb};
 use crate::ui::msg::{Cmd, CollectionData, Msg, PromptKind, err_string};
+use crate::ui::pricechart::PriceGraph;
 use crate::ui::text::{fit, pad_left, width};
 use crate::ui::theme;
 use crate::ui::widgets::{cursor_line, end_of_buffer, line_number, render_lines, scroll, winbar};
@@ -62,7 +64,12 @@ pub struct Model {
     owned_only: bool,
     /// The filter picker's domains, types, rarities and sets.
     filter: CardFilter,
+    /// `:sort`.
+    sort_by: SortField,
+    order: SortOrder,
     picker: Option<FilterPicker>,
+    /// The `gp` price graph float.
+    graph: Option<PriceGraph>,
 
     /// Indices into `cards` of the rows shown.
     rows: Vec<usize>,
@@ -93,6 +100,9 @@ impl Model {
             owned_only: false,
             filter: CardFilter::default(),
             picker: None,
+            graph: None,
+            sort_by: SortField::Code,
+            order: SortOrder::Asc,
             rows: Vec::new(),
             cursor: 0,
             offset: Cell::new(0),
@@ -105,6 +115,7 @@ impl Model {
     /// Loads every printing, the collection and what's boxed.
     pub fn load(&mut self) -> Cmd {
         let store = self.store.clone();
+        let (sort_by, order) = (self.sort_by, self.order);
         let compared = self.compared.as_ref().map(|d| d.id.clone());
         Cmd::task(move || {
             let store = store.lock();
@@ -113,7 +124,8 @@ impl Model {
                     all_printings: true,
                     ..Default::default()
                 },
-                sort_by: SortField::Code,
+                sort_by,
+                order,
                 ..Default::default()
             };
             let result = (|| {
@@ -139,6 +151,9 @@ impl Model {
                 Err(e) => self.err = Some(e),
                 Ok(data) => {
                     self.err = None;
+                    // The cursor stays on its card, wherever a new order
+                    // puts it.
+                    let selected = self.selected().map(|c| c.public_code.clone());
                     self.cards = data.cards;
                     self.owned = data.owned;
                     self.boxed = data.boxed;
@@ -147,10 +162,20 @@ impl Model {
                         self.compared = data.compared;
                     }
                     self.sync_deck();
+                    if let Some(code) = selected {
+                        self.refresh_keeping(&code);
+                    }
                 }
             }
         }
         Cmd::None
+    }
+
+    /// Reorders the list (reloading it), keeping the cursor on its card.
+    pub fn set_sort(&mut self, sort_by: SortField, order: SortOrder) -> Cmd {
+        self.sort_by = sort_by;
+        self.order = order;
+        self.load()
     }
 
     /// The deck open for editing, compared with unless `:compare` chose
@@ -202,9 +227,10 @@ impl Model {
         )
     }
 
-    /// Whether the filter picker is open, taking every key.
+    /// Whether the filter picker or the price graph is open, taking every
+    /// key.
     pub fn capturing(&self) -> bool {
-        self.picker.is_some()
+        self.picker.is_some() || self.graph.is_some()
     }
 
     /// Opens the filter picker.
@@ -224,6 +250,7 @@ impl Model {
     /// The statusline's description of what's listed.
     pub fn crumbs(&self) -> Vec<String> {
         let mut c = filter_crumbs(&self.filter);
+        c.extend(sort_crumb(self.sort_by, self.order));
         if let Some(d) = &self.compared {
             c.push(format!("vs {}", d.name));
         }
@@ -272,6 +299,10 @@ impl Model {
     // ── Keys ────────────────────────────────────────────────────────────────
 
     pub fn handle_key(&mut self, key: &Key) -> Cmd {
+        if self.graph.is_some() {
+            self.graph = None;
+            return Cmd::None;
+        }
         if let Some(picker) = &mut self.picker {
             match picker.handle_key(key) {
                 Picked::None => {}
@@ -293,6 +324,23 @@ impl Model {
         }
         if key.is(&keys::CLEAR_FILTERS) {
             return Cmd::batch([self.clear_filters(), Cmd::echo("Filters cleared")]);
+        }
+        if key.is(&keys::PRICE_GRAPH) {
+            let Some(card) = self.selected() else {
+                return Cmd::None;
+            };
+            let graph = self
+                .store
+                .lock()
+                .price_history(&card.public_code)
+                .map(|h| PriceGraph::new(card, h));
+            return match graph {
+                Ok(g) => {
+                    self.graph = Some(g);
+                    Cmd::None
+                }
+                Err(e) => Cmd::error(format!("Price history: {e:#}")),
+            };
         }
         if key.is(&keys::QUICK_ENTRY) {
             return self.entry_prompt(String::new(), String::new());
@@ -600,7 +648,8 @@ impl Model {
             return;
         }
         let w = area.width as usize;
-        let cols = Cols::new(w, self.rows.len(), self.deck.is_some());
+        let priced = self.cards.iter().any(|c| c.price.is_some());
+        let cols = Cols::new(w, self.rows.len(), self.deck.is_some(), priced);
 
         let copies: i32 = self.owned.values().sum();
         let names = {
@@ -625,16 +674,27 @@ impl Model {
             Span::raw(" ".repeat(DOMAIN_W)),
             Span::raw(pad_left("R", RARITY_W)),
         ];
+        if cols.price {
+            header.push(Span::raw(pad_left("Price", PRICE_W)));
+        }
         if cols.deck {
             header.push(Span::raw(pad_left("Deck", DECK_W)));
             header.push(Span::raw(pad_left("Short", SHORT_W)));
         }
-        let right = vec![
+        let mut right = vec![
             Span::styled(copies.to_string(), theme::NUMBER),
             Span::raw(" copies · "),
             Span::styled(names.to_string(), theme::NUMBER),
             Span::raw(" cards "),
         ];
+        if priced {
+            right.push(Span::raw("· "));
+            right.push(Span::styled(
+                crate::prices::dollars(self.value()),
+                theme::NUMBER,
+            ));
+            right.push(Span::raw(" "));
+        }
         winbar(frame, area, header, right, true);
 
         let footer_h = u16::from(self.deck.is_some());
@@ -702,12 +762,47 @@ impl Model {
             };
             render_lines(frame, foot, vec![self.summary(deck)], theme::NORMAL);
         }
+        if let Some(graph) = &self.graph {
+            graph.render(frame, area);
+        }
         if let Some(picker) = &self.picker {
             picker.render(frame, area);
         }
     }
 
-    /// "Vex, Gloomist needs 50 cards: own 42, 8 to get (5 cards)".
+    /// What the copies owned are worth at their latest prices.
+    fn value(&self) -> i64 {
+        self.cards
+            .iter()
+            .filter_map(|c| {
+                Some(c.price.as_ref()?.cents * i64::from(*self.owned.get(&c.public_code)?))
+            })
+            .sum()
+    }
+
+    /// What the copies still to get cost, each at its cheapest priced
+    /// printing, and how many have no price.
+    fn cost_to_get(&self) -> (i64, i32) {
+        let mut cheapest: HashMap<&str, i64> = HashMap::new();
+        for c in &self.cards {
+            if let Some(p) = &c.price {
+                cheapest
+                    .entry(c.display_name.as_str())
+                    .and_modify(|v| *v = (*v).min(p.cents))
+                    .or_insert(p.cents);
+            }
+        }
+        let (mut cents, mut unpriced) = (0, 0);
+        for need in self.delta.needs.iter().filter(|n| n.short() > 0) {
+            match cheapest.get(need.name.as_str()) {
+                Some(c) => cents += c * i64::from(need.short()),
+                None => unpriced += need.short(),
+            }
+        }
+        (cents, unpriced)
+    }
+
+    /// "Vex, Gloomist needs 50 cards: own 42, 8 to get (5 cards) ≈ $12.40".
     fn summary(&self, deck: &Deck) -> Line<'static> {
         let needed = self.delta.needed();
         let short = self.delta.short();
@@ -733,6 +828,20 @@ impl Model {
                 format!(" ({} cards)", self.delta.short_names()),
                 theme::LABEL,
             ));
+            if self.cards.iter().any(|c| c.price.is_some()) {
+                let (cents, unpriced) = self.cost_to_get();
+                spans.push(Span::styled(" ≈ ", theme::LABEL));
+                spans.push(Span::styled(
+                    crate::prices::dollars(cents),
+                    theme::NUMBER.add_modifier(Modifier::BOLD),
+                ));
+                if unpriced > 0 {
+                    spans.push(Span::styled(
+                        format!(" + {unpriced} unpriced"),
+                        theme::LABEL,
+                    ));
+                }
+            }
             if !self.short_only {
                 spans.push(Span::styled("  m", theme::FUNCTION));
                 spans.push(Span::styled(" lists them", theme::COMMENT_STYLE));
@@ -795,6 +904,15 @@ impl Model {
             pad_left(theme::rarity_short(&card.rarity), RARITY_W),
             theme::rarity(&card.rarity),
         ));
+        if cols.price {
+            spans.push(match &card.price {
+                Some(p) => Span::styled(
+                    pad_left(&crate::prices::dollars(p.cents), PRICE_W),
+                    theme::NUMBER,
+                ),
+                None => Span::styled(pad_left("·", PRICE_W), theme::NON_TEXT),
+            });
+        }
         if cols.deck {
             // Counted by name: every printing of a card the deck uses shows
             // the deck's need for it.
@@ -828,6 +946,7 @@ const CODE_W: usize = 12;
 const TYPE_W: usize = 5;
 const DOMAIN_W: usize = 4;
 const RARITY_W: usize = 2;
+const PRICE_W: usize = 10;
 const DECK_W: usize = 6;
 const SHORT_W: usize = 7;
 /// Widest the name column gets.
@@ -839,10 +958,12 @@ struct Cols {
     name: usize,
     /// The deck columns show.
     deck: bool,
+    /// The price column shows.
+    price: bool,
 }
 
 impl Cols {
-    fn new(w: usize, len: usize, deck: bool) -> Cols {
+    fn new(w: usize, len: usize, deck: bool, price: bool) -> Cols {
         let num = len.max(1).to_string().len().max(3) + 1;
         let fixed = num
             + 1
@@ -855,11 +976,13 @@ impl Cols {
             + 1
             + DOMAIN_W
             + RARITY_W
-            + if deck { DECK_W + SHORT_W } else { 0 };
+            + if deck { DECK_W + SHORT_W } else { 0 }
+            + if price { PRICE_W } else { 0 };
         Cols {
             num,
             name: w.saturating_sub(fixed).min(NAME_MAX),
             deck,
+            price,
         }
     }
 }

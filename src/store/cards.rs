@@ -19,6 +19,12 @@ const CARD_COLUMNS: &str = "c.card_code, c.id, c.gallery_id, c.collector_number,
 
 const CARD_FROM: &str = "FROM cards c LEFT JOIN card_sets s ON s.code = c.set_code";
 
+/// A card's latest price, and the one before it, in cents (NULL if none).
+const LATEST_PRICE: &str = "(SELECT p.cents FROM card_prices p WHERE p.card_code = c.card_code \
+     ORDER BY p.date DESC LIMIT 1)";
+const PREVIOUS_PRICE: &str = "(SELECT p.cents FROM card_prices p WHERE p.card_code = c.card_code \
+     ORDER BY p.date DESC LIMIT 1 OFFSET 1)";
+
 impl Store {
     /// Retrieves a single card by its printed code (e.g. "OGN-001/298").
     pub fn get_card(&self, card_code: &str) -> Result<Option<Card>> {
@@ -128,6 +134,12 @@ impl Store {
                 args.push(Value::Integer(v.into()));
             }
         }
+        for (op, bound) in [(">=", f.min_price), ("<=", f.max_price)] {
+            if let Some(v) = bound {
+                conditions.push(format!("{LATEST_PRICE} {op} ?"));
+                args.push(Value::Integer(v));
+            }
+        }
 
         if !conditions.is_empty() {
             sql.push_str(" WHERE ");
@@ -152,6 +164,15 @@ impl Store {
                 "CASE c.rarity WHEN 'Common' THEN 0 WHEN 'Uncommon' THEN 1 WHEN 'Rare' THEN 2 \
                  WHEN 'Epic' THEN 3 WHEN 'Showcase' THEN 4 ELSE 5 END {order}, {by_code}"
             ),
+            SortField::Price => {
+                format!("{LATEST_PRICE} IS NULL, {LATEST_PRICE} {order}, {by_code}")
+            }
+            SortField::Change => {
+                let change = format!(
+                    "({LATEST_PRICE} - {PREVIOUS_PRICE}) * 1.0 / NULLIF({PREVIOUS_PRICE}, 0)"
+                );
+                format!("{change} IS NULL, {change} {order}, {by_code}")
+            }
         };
         sql.push_str(&format!(" ORDER BY {sort}"));
 
@@ -331,7 +352,8 @@ impl Store {
                 },
             )?;
         }
-        Ok(())
+        drop(for_each_pair);
+        self.hydrate_prices(cards, &index)
     }
 }
 

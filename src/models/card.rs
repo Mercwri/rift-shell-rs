@@ -253,6 +253,31 @@ pub struct Card {
     /// own name, or the champion tag of a legend or signature card. Filled in
     /// by [`link_champions`]; `None` for every other card.
     pub champion: Option<String>,
+
+    /// The latest market price, if prices have been fetched and TCGplayer
+    /// lists this printing.
+    pub price: Option<Price>,
+}
+
+/// A printing's latest price and the one before it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Price {
+    /// TCGplayer market price, in US cents.
+    pub cents: i64,
+    /// Only a foil price was listed, so this is it.
+    pub foil: bool,
+    /// The day it was fetched, YYYY-MM-DD.
+    pub date: String,
+    /// The price fetched on the day before `date` that has one, for the
+    /// change since.
+    pub previous: Option<i64>,
+}
+
+impl Price {
+    /// The change since the previous price, in cents.
+    pub fn change(&self) -> Option<i64> {
+        self.previous.map(|p| self.cents - p)
+    }
 }
 
 impl Card {
@@ -439,6 +464,7 @@ impl From<CardRecord> for Card {
             image: raw.image,
             orientation: raw.orientation,
             champion: None,
+            price: None,
         }
     }
 }

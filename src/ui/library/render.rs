@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 
 use super::detail;
 use super::{Focus, Model};
-use crate::models::Card;
+use crate::models::{Card, SortField};
 use crate::ui::deckview::{DeckWindow, domain_dots};
 use crate::ui::text::{fit, pad_left, width};
 use crate::ui::theme;
@@ -31,7 +31,12 @@ pub fn render(m: &Model, frame: &mut Frame, area: Rect) {
         (area.width * 38 / 100).clamp(44, 64)
     };
     // The list stops growing once names have room; the detail gets the rest.
-    let list_max = Cols::fixed(m.cards.len()) + NAME_MAX;
+    let price_w = if m.cards.iter().any(|c| c.price.is_some()) {
+        PRICE_W
+    } else {
+        0
+    };
+    let list_max = Cols::fixed(m.cards.len()) + price_w + NAME_MAX;
     let list_w = area
         .width
         .saturating_sub(min_right + 1)
@@ -83,6 +88,9 @@ pub fn render(m: &Model, frame: &mut Frame, area: Rect) {
     {
         detail::render_hover(frame, area, card, image.as_deref(), m.hover_text);
     }
+    if let Some(graph) = &m.graph {
+        graph.render(frame, area);
+    }
     if let Some(picker) = &m.filter_picker {
         picker.render(frame, area);
     }
@@ -133,6 +141,15 @@ struct Cols {
     /// The code column's width; 0 when it's dropped to make room for names.
     code: usize,
     name: usize,
+    /// What the price column shows, if it shows.
+    price: Option<PriceCol>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PriceCol {
+    Price,
+    /// The change since the previous price, as a percentage.
+    Change,
 }
 
 const SIGN_W: usize = 2;
@@ -141,6 +158,7 @@ const CAT_W: usize = 5;
 const STAT_W: usize = 3;
 const DOMAIN_W: usize = 3;
 const RARITY_W: usize = 2;
+const PRICE_W: usize = 9;
 /// Widest the name column gets; longer names are rare and truncate.
 const NAME_MAX: usize = 32;
 /// Narrowest the name column gets before the code column makes way.
@@ -156,13 +174,15 @@ impl Cols {
         Self::num(len) + SIGN_W + CODE_W + 1 + CAT_W + 1 + 3 * STAT_W + 1 + DOMAIN_W + RARITY_W
     }
 
-    fn new(w: usize, len: usize) -> Cols {
-        let name = w.saturating_sub(Self::fixed(len));
+    fn new(w: usize, len: usize, price: Option<PriceCol>) -> Cols {
+        let price_w = if price.is_some() { PRICE_W } else { 0 };
+        let name = w.saturating_sub(Self::fixed(len) + price_w);
         let code = if name >= NAME_MIN { CODE_W + 1 } else { 0 };
         Cols {
             num: Self::num(len),
             code,
             name: name + (CODE_W + 1 - code),
+            price,
         }
     }
 }
@@ -173,11 +193,19 @@ fn render_list(m: &Model, frame: &mut Frame, area: Rect) {
     }
     let focused = m.focus == Focus::List;
     let w = area.width as usize;
-    let cols = Cols::new(w, m.cards.len());
+    // Prices show once there are some; sorted by change, the change does.
+    let price = m.cards.iter().any(|c| c.price.is_some()).then(|| {
+        if m.sort().0 == SortField::Change {
+            PriceCol::Change
+        } else {
+            PriceCol::Price
+        }
+    });
+    let cols = Cols::new(w, m.cards.len(), price);
 
     let label = |s: &str, w: usize| Span::raw(fit(s, w));
     let label_r = |s: &str, w: usize| Span::raw(pad_left(s, w));
-    let header = vec![
+    let mut header = vec![
         Span::raw(" ".repeat(cols.num + SIGN_W)),
         label("Code", cols.code),
         label("Type", CAT_W + 1),
@@ -188,6 +216,11 @@ fn render_list(m: &Model, frame: &mut Frame, area: Rect) {
         Span::raw(" ".repeat(1 + DOMAIN_W)),
         label_r("R", RARITY_W),
     ];
+    match cols.price {
+        Some(PriceCol::Price) => header.push(label_r("Price", PRICE_W)),
+        Some(PriceCol::Change) => header.push(label_r("Chg", PRICE_W)),
+        None => {}
+    }
     winbar(frame, area, header, Vec::new(), focused);
 
     let body = Rect {
@@ -322,7 +355,35 @@ fn row(
         pad_left(theme::rarity_short(&card.rarity), RARITY_W),
         theme::rarity(&card.rarity),
     ));
+    if let Some(col) = cols.price {
+        spans.push(price_cell(card, col));
+    }
     Line::from(spans)
+}
+
+fn price_cell(card: &Card, col: PriceCol) -> Span<'static> {
+    let none = || Span::styled(pad_left("·", PRICE_W), theme::NON_TEXT);
+    let Some(p) = &card.price else {
+        return none();
+    };
+    match col {
+        PriceCol::Price => Span::styled(
+            pad_left(&crate::prices::dollars(p.cents), PRICE_W),
+            theme::NUMBER,
+        ),
+        PriceCol::Change => match p.previous.filter(|&prev| prev > 0) {
+            None => none(),
+            Some(prev) => {
+                let pct = (p.cents - prev) as f64 * 100.0 / prev as f64;
+                let style = match p.cents.cmp(&prev) {
+                    std::cmp::Ordering::Greater => theme::PRICE_UP,
+                    std::cmp::Ordering::Less => theme::PRICE_DOWN,
+                    std::cmp::Ordering::Equal => theme::LABEL,
+                };
+                Span::styled(pad_left(&format!("{pct:+.0}%"), PRICE_W), style)
+            }
+        },
+    }
 }
 
 fn num_cell(n: Option<u8>, w: usize) -> Span<'static> {

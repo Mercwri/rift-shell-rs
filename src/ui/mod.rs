@@ -16,6 +16,7 @@ mod help;
 pub mod keys;
 mod library;
 pub mod msg;
+mod pricechart;
 mod syntax;
 mod text;
 mod theme;

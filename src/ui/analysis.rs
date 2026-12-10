@@ -24,7 +24,7 @@ use crate::ui::keys::{Key, analysis as keys};
 use crate::ui::msg::{Cmd, Msg, err_string};
 use crate::ui::text::{fit, pad_left, split_line, truncate};
 use crate::ui::theme;
-use crate::ui::widgets::{render_lines, vsep, winbar};
+use crate::ui::widgets::{price_change, render_lines, vsep, winbar};
 
 pub struct Model {
     store: SharedStore,
@@ -90,6 +90,11 @@ impl Model {
                     .map_err(err_string),
             )
         })
+    }
+
+    /// Reloads the deck's cards, e.g. for new prices.
+    pub fn reload(&mut self) -> Cmd {
+        self.set_deck(self.deck.clone())
     }
 
     pub fn update(&mut self, msg: Msg) -> Cmd {
@@ -245,7 +250,7 @@ impl Model {
                 ),
                 (
                     vec![Span::raw(" Legality")],
-                    Vec::new(),
+                    self.value_spans(),
                     self.legality_lines(),
                 ),
                 (
@@ -323,6 +328,35 @@ impl Model {
             )];
         }
         domain_chart::power(&self.domains, w.min(48))
+    }
+
+    /// The deck's price, its change since the previous prices, and copies
+    /// without one, e.g. "$214.50 ▲$3.10 +1% · 2 unpriced". Empty when
+    /// none of its cards has a price.
+    fn value_spans(&self) -> Vec<Span<'static>> {
+        let Some(deck) = &self.deck else {
+            return Vec::new();
+        };
+        if !self.cards.values().any(|c| c.price.is_some()) {
+            return Vec::new();
+        }
+        let v = deck.value(&self.cards);
+        let mut spans = vec![Span::styled(
+            crate::prices::dollars(v.cents),
+            theme::FG_BOLD,
+        )];
+        if v.previous_cents != v.cents {
+            spans.push(Span::raw(" "));
+            spans.push(price_change(v.cents, v.previous_cents));
+        }
+        if v.unpriced > 0 {
+            spans.push(Span::styled(
+                format!(" · {} unpriced", v.unpriced),
+                theme::LABEL,
+            ));
+        }
+        spans.push(Span::raw(" "));
+        spans
     }
 
     fn legality_lines(&self) -> Vec<Line<'static>> {

@@ -7,6 +7,7 @@ mod collection;
 mod decks;
 mod importer;
 mod migrate;
+mod prices;
 mod session;
 mod sync;
 

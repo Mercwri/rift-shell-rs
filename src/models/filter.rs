@@ -30,6 +30,9 @@ pub struct CardFilter {
     pub max_power: Option<i32>,
     pub min_might: Option<i32>,
     pub max_might: Option<i32>,
+    /// Latest price bounds, in cents; a bound leaves out unpriced cards.
+    pub min_price: Option<i64>,
+    pub max_price: Option<i64>,
 
     /// Cards that belong to this champion: its legends, champion units and
     /// signature cards. Empty means "any".
@@ -84,6 +87,40 @@ pub enum SortField {
     #[default]
     Code,
     Rarity,
+    /// The latest price.
+    Price,
+    /// The change since the previous price, as a share of it.
+    Change,
+}
+
+impl SortField {
+    /// Every field with its `:sort` name, the default first.
+    pub const ALL: &[(SortField, &str)] = &[
+        (SortField::Code, "code"),
+        (SortField::Name, "name"),
+        (SortField::Energy, "energy"),
+        (SortField::Power, "power"),
+        (SortField::Might, "might"),
+        (SortField::Rarity, "rarity"),
+        (SortField::Price, "price"),
+        (SortField::Change, "change"),
+    ];
+
+    pub fn name(self) -> &'static str {
+        Self::ALL
+            .iter()
+            .find(|(f, _)| *f == self)
+            .map_or("code", |(_, n)| n)
+    }
+
+    /// The order a field sorts in when none is given: prices and changes
+    /// biggest first, everything else up.
+    pub fn default_order(self) -> SortOrder {
+        match self {
+            SortField::Price | SortField::Change => SortOrder::Desc,
+            _ => SortOrder::Asc,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -49,8 +49,15 @@ pub struct Http {
 
 impl Default for Http {
     fn default() -> Self {
+        Self::with_timeout(Duration::from_secs(20))
+    }
+}
+
+impl Http {
+    /// With each request given up to `timeout`, e.g. for big downloads.
+    pub fn with_timeout(timeout: Duration) -> Self {
         let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(20)))
+            .timeout_global(Some(timeout))
             .build()
             .into();
         Self { agent }
@@ -66,7 +73,7 @@ impl Http {
             .header("User-Agent", "rift-shell")
             .call()?;
         if resp.status() != 200 {
-            bail!("gallery returned HTTP {}", resp.status().as_u16());
+            bail!("{} returned HTTP {}", url, resp.status().as_u16());
         }
         let body = resp
             .body_mut()
@@ -74,6 +81,43 @@ impl Http {
             .limit(32 * 1024 * 1024)
             .read_to_string()?;
         Ok(serde_json::from_str(&body)?)
+    }
+}
+
+impl Http {
+    /// Downloads a file of up to `limit` bytes; `None` if it isn't there
+    /// (HTTP 404). Retries other failures.
+    pub fn get_bytes(&self, url: &str, limit: u64) -> Result<Option<Vec<u8>>> {
+        let mut attempt = 0;
+        loop {
+            let result = self
+                .agent
+                .get(url)
+                .header("User-Agent", "rift-shell")
+                .call()
+                .map_err(anyhow::Error::from)
+                .and_then(|mut resp| {
+                    Ok(resp.body_mut().with_config().limit(limit).read_to_vec()?)
+                });
+            match result {
+                Ok(bytes) => return Ok(Some(bytes)),
+                Err(e)
+                    if matches!(
+                        e.downcast_ref::<ureq::Error>(),
+                        Some(ureq::Error::StatusCode(404))
+                    ) =>
+                {
+                    return Ok(None);
+                }
+                Err(e) if attempt + 1 >= ATTEMPTS => {
+                    return Err(e.context(format!("download {url}")));
+                }
+                Err(_) => {
+                    attempt += 1;
+                    std::thread::sleep(Duration::from_millis(500 * u64::from(attempt)));
+                }
+            }
+        }
     }
 }
 

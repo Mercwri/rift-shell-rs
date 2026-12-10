@@ -14,7 +14,7 @@ use crate::models::{Card, MAX_COPIES_PER_CARD, Orientation, RUNE_DECK_SIZE, Zone
 use crate::ui::deckview::domain_dots;
 use crate::ui::syntax::{highlight, wrap};
 use crate::ui::theme;
-use crate::ui::widgets::{float, render_lines, winbar};
+use crate::ui::widgets::{float, price_change, render_lines, winbar};
 
 /// The open deck's copies of a card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +159,24 @@ impl View<'_> {
         }
         if !card.tags.is_empty() {
             lines.extend(wrap(&[Span::styled(card.tags.join(" · "), theme::TYPE)], w));
+        }
+        if let Some(p) = &card.price {
+            let mut spans = vec![
+                Span::styled("Price ", theme::LABEL),
+                Span::styled(
+                    crate::prices::dollars(p.cents),
+                    theme::NUMBER.add_modifier(Modifier::BOLD),
+                ),
+            ];
+            if p.foil {
+                spans.push(Span::styled(" foil", theme::LABEL));
+            }
+            if let Some(prev) = p.previous {
+                spans.push(Span::raw(" "));
+                spans.push(price_change(p.cents, prev));
+            }
+            spans.push(Span::styled(format!(" {}", p.date), theme::COMMENT_STYLE));
+            lines.extend(wrap(&spans, w));
         }
         if card.is_banned() {
             lines.push(Line::styled(

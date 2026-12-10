@@ -10,11 +10,11 @@ use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event,
 use crossterm::execute;
 use ratatui::DefaultTerminal;
 
-use rift_shell::gallery;
 use rift_shell::models::{CARDS_PATH, Snapshot};
 use rift_shell::store::{self, SharedStore, Store};
 use rift_shell::sync::{self, Config};
 use rift_shell::ui::{App, Cmd, Key, Msg};
+use rift_shell::{gallery, prices};
 
 /// `rift-shell update-cards`: fetches the card data and writes it to
 /// `path`, unless it looks broken next to what's there already.
@@ -56,6 +56,109 @@ fn update_cards(path: &Path) -> ! {
     }
 }
 
+/// `rift-shell update-prices`: records today's card prices in the
+/// database. Run daily (e.g. from cron) to follow them over time.
+fn update_prices() -> ! {
+    let result = (|| {
+        let store = SharedStore::new(Store::new()?);
+        eprintln!("Fetching card prices from {}…", prices::SOURCE_PAGE);
+        prices::update(&store, &mut gallery::Http::default())
+    })();
+    match result {
+        Ok(u) => {
+            eprintln!(
+                "Saved prices of {} of {} printings for {}",
+                u.priced, u.cards, u.date
+            );
+            std::process::exit(0);
+        }
+        Err(e) => {
+            eprintln!("update-prices failed: {e:#}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// `rift-shell backfill-prices`: fills in past prices from tcgcsv's daily
+/// archives, weekly unless told otherwise.
+fn backfill_prices(args: &[&str]) -> ! {
+    use prices::backfill::{self, Day, Plan};
+    let result = (|| -> anyhow::Result<backfill::Report> {
+        let mut plan = Plan::weekly();
+        let mut it = args.iter();
+        while let Some(arg) = it.next() {
+            let mut value = |name: &str| {
+                it.next()
+                    .copied()
+                    .ok_or_else(|| anyhow::anyhow!("{name} needs a value"))
+            };
+            match *arg {
+                "--daily" => plan.every = 1,
+                "--every" => {
+                    plan.every = value("--every")?
+                        .parse()
+                        .ok()
+                        .filter(|&n| n >= 1)
+                        .ok_or_else(|| anyhow::anyhow!("--every needs a number of days"))?;
+                }
+                "--from" => {
+                    let v = value("--from")?;
+                    plan.from = chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d").map_err(|_| {
+                        anyhow::anyhow!("--from needs a date like 2025-11-01, not {v}")
+                    })?;
+                }
+                other => anyhow::bail!("unknown option {other}"),
+            }
+        }
+        let days = plan.days();
+        if days.is_empty() {
+            anyhow::bail!("no days between {} and {}", plan.from, plan.to);
+        }
+        eprintln!(
+            "Filling in prices for {} days from {} to {} (about {} MB to download, less for days already recorded)…",
+            days.len(),
+            days[0],
+            days[days.len() - 1],
+            days.len() * 4
+        );
+        let store = SharedStore::new(Store::new()?);
+        let mut http = gallery::Http::with_timeout(Duration::from_secs(180));
+        let total = days.len();
+        backfill::backfill(
+            &store,
+            &mut gallery::Http::default(),
+            &mut http,
+            &plan,
+            &mut |i, date, day| {
+                let what = match day {
+                    Day::Saved(n) => format!("{n} prices"),
+                    Day::Had => "already recorded".into(),
+                    Day::Missing => "no archive".into(),
+                    Day::Empty => "no Riftbound prices yet".into(),
+                };
+                eprintln!("[{}/{total}] {date}: {what}", i + 1);
+            },
+        )
+    })();
+    match result {
+        Ok(r) => {
+            eprintln!(
+                "Saved {} prices over {} days ({} already recorded, {} without prices)",
+                r.prices,
+                r.saved,
+                r.had,
+                r.missing + r.empty
+            );
+            std::process::exit(0);
+        }
+        Err(e) => {
+            eprintln!("backfill-prices failed: {e:#}");
+            eprintln!("Days saved so far are kept; run it again to carry on.");
+            std::process::exit(1);
+        }
+    }
+}
+
 /// How long quitting waits for in-flight background work (e.g. a deck save).
 const QUIT_GRACE: Duration = Duration::from_secs(2);
 
@@ -63,6 +166,12 @@ const USAGE: &str = "\
 usage: rift-shell                     open the deck builder
        rift-shell update-cards [file] fetch the card data from Riot's card
                                       gallery into file (default data/cards.json)
+       rift-shell update-prices       record today's card prices (TCGplayer
+                                      market, via tcgcsv.com)
+       rift-shell backfill-prices [--daily | --every N] [--from YYYY-MM-DD]
+                                      fill in past prices from tcgcsv's daily
+                                      archives (default: weekly, back to
+                                      2025-10-01)
        rift-shell sync login [--account ID] [--database NAME]
                                       connect to a Cloudflare D1 database
                                       (default name: rift-shell)
@@ -242,6 +351,8 @@ fn main() {
         [] => {}
         ["update-cards"] => update_cards(Path::new(CARDS_PATH)),
         ["update-cards", file] => update_cards(Path::new(file)),
+        ["update-prices"] => update_prices(),
+        ["backfill-prices", rest @ ..] => backfill_prices(rest),
         ["sync", rest @ ..] => sync_cli(rest),
         ["-h" | "--help" | "help"] => {
             println!("{USAGE}");

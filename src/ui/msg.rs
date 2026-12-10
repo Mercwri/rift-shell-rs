@@ -25,6 +25,8 @@ pub enum Msg {
     Prompt(Prompt),
     /// `:importcards` finished.
     CardsImported(MsgResult<usize>),
+    /// `:updateprices` finished.
+    PricesUpdated(MsgResult<crate::prices::Updated>),
     /// `:push` (`pulled` false) or `:pull` finished: what moved.
     Synced {
         pulled: bool,

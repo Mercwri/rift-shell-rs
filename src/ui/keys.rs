@@ -202,6 +202,8 @@ pub mod library {
     /// In the art float: card text over the art on / off.
     pub const HOVER_TEXT: Binding = Binding(&["t"]);
     pub const PRINTINGS: Binding = Binding(&["P"]);
+    /// The selected card's price graph.
+    pub const PRICE_GRAPH: Binding = Binding(&["gp"]);
     pub const OWNED_ONLY: Binding = Binding(&["o"]);
     /// Scroll the card detail's text.
     pub const SCROLL_DOWN: Binding = Binding(&["ctrl+e"]);
@@ -243,6 +245,7 @@ pub mod collection {
     pub const FILTER: Binding = Binding(&["f"]);
     pub const CLEAR_FILTERS: Binding = Binding(&["C"]);
     pub const QUICK_ENTRY: Binding = Binding(&["i"]);
+    pub const PRICE_GRAPH: Binding = Binding(&["gp"]);
 }
 
 pub mod assignments {

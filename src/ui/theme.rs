@@ -104,6 +104,15 @@ pub const ICON: Style = Style::new().fg(YELLOW);
 pub const DIAG_ERROR: Style = Style::new().fg(RED);
 pub const DIAG_WARN: Style = Style::new().fg(YELLOW);
 pub const DIAG_OK: Style = Style::new().fg(GREEN);
+/// A price that went up, or down.
+pub const PRICE_UP: Style = Style::new().fg(GREEN);
+pub const PRICE_DOWN: Style = Style::new().fg(RED);
+/// The `gp` graph: the price line (green over a period it rose, red over
+/// one it fell), and amber axes and labels.
+pub const PRICE_LINE_UP: Style = Style::new().bg(BG_DARK).fg(GREEN);
+pub const PRICE_LINE_DOWN: Style = Style::new().bg(BG_DARK).fg(RED);
+pub const CHART_AXIS: Style = Style::new().bg(BG_DARK).fg(FG_GUTTER);
+pub const FG_DARK_STYLE: Style = Style::new().bg(BG_DARK).fg(FG);
 
 /// The swatch shape for a domain. Each domain has its own shape so the
 /// swatches can be told apart without relying on hue.

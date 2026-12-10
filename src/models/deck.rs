@@ -43,6 +43,17 @@ pub struct Deck {
     pub updated_at: Option<DateTime<Utc>>,
 }
 
+/// A deck's price: see [`Deck::value`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DeckValue {
+    pub cents: i64,
+    /// The same copies at their previous prices (a copy without one at
+    /// its latest), for the change since.
+    pub previous_cents: i64,
+    /// Copies without a price.
+    pub unpriced: i32,
+}
+
 /// Where in a deck a copy of a card goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Board {
@@ -205,6 +216,26 @@ impl Deck {
         out
     }
 
+    /// What the deck's printings cost at their latest prices: the chosen
+    /// champion, the entries and the sideboard (not the tokens).
+    pub fn value(&self, cards: &std::collections::HashMap<String, Card>) -> DeckValue {
+        let mut v = DeckValue::default();
+        for s in self.slots().iter().filter(|s| s.board != Board::Tokens) {
+            match cards.get(&s.card_code).and_then(|c| c.price.as_ref()) {
+                Some(p) => {
+                    v.cents += p.cents * i64::from(s.quantity);
+                    if let Some(prev) = p.previous {
+                        v.previous_cents += prev * i64::from(s.quantity);
+                    } else {
+                        v.previous_cents += p.cents * i64::from(s.quantity);
+                    }
+                }
+                None => v.unpriced += s.quantity,
+            }
+        }
+        v
+    }
+
     /// Cards in `zone`, the chosen champion counting toward the main deck,
     /// given the deck's cards by code. Cards that aren't in `cards` count
     /// toward the main deck.
@@ -355,6 +386,45 @@ impl ValidationResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn value_counts_every_copy_but_tokens() {
+        use crate::models::Price;
+        let priced = |code: &str, cents, previous| {
+            (
+                code.to_string(),
+                Card {
+                    public_code: code.into(),
+                    price: Some(Price {
+                        cents,
+                        previous,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )
+        };
+        let cards = std::collections::HashMap::from([
+            priced("C", 1000, Some(800)),
+            priced("A", 50, None),
+            priced("T", 999, None),
+        ]);
+        let mut d = Deck::default();
+        d.add_to(Board::Champion, "C");
+        d.add_card("A");
+        d.add_card("A");
+        d.add_card("X");
+        d.add_to(Board::Sideboard, "A");
+        d.add_to(Board::Tokens, "T");
+        assert_eq!(
+            d.value(&cards),
+            DeckValue {
+                cents: 1150,
+                previous_cents: 950,
+                unpriced: 1
+            }
+        );
+    }
 
     #[test]
     fn add_and_remove_cards() {

@@ -184,6 +184,16 @@ impl App {
                 self.collection.load(),
                 self.assignments.load(),
             ]),
+            Msg::PricesUpdated(Err(e)) => Cmd::error(format!("Price update failed: {e}")),
+            Msg::PricesUpdated(Ok(u)) => Cmd::batch([
+                Cmd::echo(format!(
+                    "Prices of {} of {} printings saved for {}",
+                    u.priced, u.cards, u.date
+                )),
+                self.library.reload_cards(),
+                self.collection.load(),
+                self.analysis.reload(),
+            ]),
             Msg::Synced { result: Err(e), .. } => Cmd::error(format!("Sync failed: {e}")),
             Msg::Synced {
                 pulled: false,
@@ -939,6 +949,17 @@ impl App {
                     }),
                 ])
             }
+            Command::UpdatePrices => {
+                let store = self.store.clone();
+                Cmd::batch([
+                    Cmd::echo("Fetching card prices…"),
+                    Cmd::task(move || {
+                        let result =
+                            crate::prices::update(&store, &mut crate::gallery::Http::default());
+                        Msg::PricesUpdated(result.map_err(err_string))
+                    }),
+                ])
+            }
             Command::Push { force } => self.sync(false, force),
             Command::Pull { force } => self.sync(true, force),
             Command::View(v) => self.switch_view(match v {
@@ -1035,6 +1056,14 @@ impl App {
                 Stat::Power => (f.min_power, f.max_power) = (lo, hi),
                 Stat::Might => (f.min_might, f.max_might) = (lo, hi),
             }),
+            Command::PriceRange(lo, hi) => self.refine(|f| (f.min_price, f.max_price) = (lo, hi)),
+            Command::Sort(field, order) if self.view == View::Collection => {
+                self.collection.set_sort(field, order)
+            }
+            Command::Sort(field, order) => {
+                self.view = View::Library;
+                self.library.set_sort(field, order)
+            }
             Command::Printings => self.refine(|f| f.all_printings = !f.all_printings),
             Command::Links => {
                 self.view = View::Library;
@@ -1207,6 +1236,8 @@ impl App {
                 } else if self.library.focus() == library::Focus::Deck {
                     c.insert(0, "deck".into());
                 }
+                let (field, order) = self.library.sort();
+                c.extend(library::sort_crumb(field, order));
                 c
             }
             View::Decks if self.decks.preview_focused() => vec!["preview".into()],

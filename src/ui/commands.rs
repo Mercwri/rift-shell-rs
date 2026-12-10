@@ -1,6 +1,6 @@
 //! Ex commands: the `:` command table, parsing, and Tab completion.
 
-use crate::models::{CardType, Domain, Rarity};
+use crate::models::{CardType, Domain, Rarity, SortField, SortOrder};
 
 /// What a command's argument completes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +22,8 @@ enum Arg {
     Champion,
     /// A number or range, e.g. `3`, `2-4`, `5+`.
     Range,
+    /// A sort field, then `asc` or `desc`.
+    Sort,
 }
 
 struct Spec {
@@ -93,6 +95,13 @@ const SPECS: &[Spec] = &[
         Arg::None,
         "",
         "Fetch the latest card data from Riot's card gallery",
+    ),
+    spec(
+        "updateprices",
+        7,
+        Arg::None,
+        "",
+        "Record today's card prices (TCGplayer market)",
     ),
     spec(
         "push",
@@ -184,6 +193,20 @@ const SPECS: &[Spec] = &[
     ),
     spec("power", 3, Arg::Range, "{n|n-m|n+}", "Filter by power cost"),
     spec("might", 3, Arg::Range, "{n|n-m|n+}", "Filter by might"),
+    spec(
+        "price",
+        3,
+        Arg::Range,
+        "{$|$-$|$+}",
+        "Filter by latest price in dollars, e.g. 5+, 0.5-2",
+    ),
+    spec(
+        "sort",
+        2,
+        Arg::Sort,
+        "[field] [asc|desc]",
+        "Sort the list: code name energy power might rarity price change (none: code)",
+    ),
     spec(
         "printings",
         5,
@@ -277,6 +300,7 @@ pub enum Command {
     Export(Option<ExportKind>),
     ImportCards(String),
     UpdateCards,
+    UpdatePrices,
     /// `:push`; `force` (`:push!`) overwrites another machine's push.
     Push {
         force: bool,
@@ -306,6 +330,10 @@ pub enum Command {
     Champion(String),
     /// A stat bound: `None` on either side is open.
     Range(Stat, Option<i32>, Option<i32>),
+    /// Latest price bounds, in cents.
+    PriceRange(Option<i64>, Option<i64>),
+    /// `:sort`: the library's (or the collection's) order.
+    Sort(SortField, SortOrder),
     Printings,
     Links,
     Draw,
@@ -367,11 +395,33 @@ const RARITY_NAMES: &[(&str, Rarity)] = &[
 /// Parses a stat range: `3`, `2-4`, `5+`, `-2` (up to 2), or `any`.
 fn parse_range(s: &str) -> Result<(Option<i32>, Option<i32>), String> {
     let s = s.trim();
-    let num = |t: &str| -> Result<i32, String> {
+    parse_bounds(s, |t| {
         t.trim()
             .parse()
             .map_err(|_| format!("Not a number or range: {s} (e.g. 3, 2-4, 5+)"))
-    };
+    })
+}
+
+/// Parses a price range in dollars, to cents: `5`, `0.5-2`, `$10+`, `-1`,
+/// or `any`.
+fn parse_price_range(s: &str) -> Result<(Option<i64>, Option<i64>), String> {
+    let s = s.trim();
+    parse_bounds(s, |t| {
+        t.trim()
+            .trim_start_matches('$')
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(|v| (v * 100.0).round() as i64)
+            .ok_or_else(|| format!("Not a price or range: {s} (e.g. 5, 0.5-2, 10+)"))
+    })
+}
+
+/// `n`, `lo-hi`, `n+`, `-n` or `any`, with `num` reading each number.
+fn parse_bounds<T: PartialOrd + Copy>(
+    s: &str,
+    num: impl Fn(&str) -> Result<T, String>,
+) -> Result<(Option<T>, Option<T>), String> {
     if s.is_empty() || s == "any" {
         return Ok((None, None));
     }
@@ -390,6 +440,35 @@ fn parse_range(s: &str) -> Result<(Option<i32>, Option<i32>), String> {
     }
     let n = num(s)?;
     Ok((Some(n), Some(n)))
+}
+
+/// `:sort [field] [asc|desc]`: a field by name or prefix; no field is
+/// collector code order. With no order, the field's own.
+fn parse_sort(s: &str) -> Result<Command, String> {
+    let mut words = s.split_whitespace();
+    let Some(word) = words.next() else {
+        return Ok(Command::Sort(SortField::Code, SortOrder::Asc));
+    };
+    let word = word.to_lowercase();
+    let field = SortField::ALL
+        .iter()
+        .find(|(_, n)| *n == word)
+        .or_else(|| SortField::ALL.iter().find(|(_, n)| n.starts_with(&word)))
+        .map(|(f, _)| *f)
+        .ok_or_else(|| {
+            let names: Vec<&str> = SortField::ALL.iter().map(|(_, n)| *n).collect();
+            format!("Can't sort by {word} ({})", names.join(", "))
+        })?;
+    let order = match words.next().map(str::to_lowercase).as_deref() {
+        None => field.default_order(),
+        Some("asc" | "a" | "up") => SortOrder::Asc,
+        Some("desc" | "d" | "down") => SortOrder::Desc,
+        Some(other) => return Err(format!("Not an order: {other} (asc, desc)")),
+    };
+    if let Some(extra) = words.next() {
+        return Err(format!("Too many arguments: {extra}"));
+    }
+    Ok(Command::Sort(field, order))
 }
 
 /// Parses a command line (without the leading ':').
@@ -443,6 +522,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         }),
         "importcards" => Command::ImportCards(rest.to_string()),
         "updatecards" => Command::UpdateCards,
+        "updateprices" => Command::UpdatePrices,
         "push" => Command::Push { force: bang },
         "pull" => Command::Pull { force: bang },
         "library" => Command::View(ViewName::Library),
@@ -520,6 +600,16 @@ pub fn parse(line: &str) -> Result<Command, String> {
             let (lo, hi) = parse_range(rest)?;
             Command::Range(stat, lo, hi)
         }
+        "price" => match parse_price_range(rest)? {
+            // One exact price is never what's meant.
+            (Some(lo), Some(hi)) if lo == hi => {
+                return Err(format!(
+                    "Give a price range: {rest}+, -{rest} or e.g. 1-{rest}"
+                ));
+            }
+            (lo, hi) => Command::PriceRange(lo, hi),
+        },
+        "sort" => parse_sort(rest)?,
         "printings" => Command::Printings,
         "links" => Command::Links,
         "draw" => Command::Draw,
@@ -594,6 +684,16 @@ pub fn complete(before_cursor: &str, src: &CompletionSource) -> (usize, Vec<Cand
     let list = |items: &[&str]| -> Vec<String> { items.iter().map(|s| s.to_string()).collect() };
     let cands = match spec.arg {
         Arg::None | Arg::Text | Arg::Deck | Arg::Range => Vec::new(),
+        Arg::Sort => {
+            // The field, then the order.
+            let words = args.split_whitespace().count() + usize::from(last.is_empty());
+            if words <= 1 {
+                let names: Vec<&str> = SortField::ALL.iter().map(|(_, n)| *n).collect();
+                matching(&list(&names), &last)
+            } else {
+                matching(&list(&["asc", "desc"]), &last)
+            }
+        }
         Arg::File => matching(&src.files, &last),
         Arg::Json => matching(&src.json_files, &last),
         Arg::Export => EXPORT_KINDS
@@ -696,6 +796,37 @@ mod tests {
     }
 
     #[test]
+    fn sorts() {
+        use SortField as F;
+        use SortOrder::{Asc, Desc};
+        assert_eq!(parse("sort"), Ok(Command::Sort(F::Code, Asc)));
+        assert_eq!(parse("sort price"), Ok(Command::Sort(F::Price, Desc)));
+        assert_eq!(parse("so pr asc"), Ok(Command::Sort(F::Price, Asc)));
+        assert_eq!(parse("sort ch"), Ok(Command::Sort(F::Change, Desc)));
+        assert_eq!(parse("sort Name desc"), Ok(Command::Sort(F::Name, Desc)));
+        assert!(parse("sort colour").is_err());
+        assert!(parse("sort price sideways").is_err());
+        assert!(parse("sort price asc now").is_err());
+    }
+
+    #[test]
+    fn price_ranges() {
+        assert_eq!(parse("price 5+"), Ok(Command::PriceRange(Some(500), None)));
+        assert_eq!(
+            parse("pri $0.5-2"),
+            Ok(Command::PriceRange(Some(50), Some(200)))
+        );
+        assert_eq!(
+            parse("price -1.25"),
+            Ok(Command::PriceRange(None, Some(125)))
+        );
+        assert_eq!(parse("price any"), Ok(Command::PriceRange(None, None)));
+        assert!(parse("price 5").is_err(), "one exact price");
+        assert!(parse("price 5-1").is_err());
+        assert!(parse("price cheap").is_err());
+    }
+
+    #[test]
     fn stat_ranges() {
         assert_eq!(
             parse("energy 3"),
@@ -745,6 +876,12 @@ mod tests {
         let (_, c) = complete("export ", &src);
         let names: Vec<&str> = c.iter().map(|x| x.0.as_str()).collect();
         assert_eq!(names, ["txt", "clip", "png", "code"]);
+        let names = |line: &str| -> Vec<String> {
+            complete(line, &src).1.into_iter().map(|x| x.0).collect()
+        };
+        assert_eq!(names("sort p"), ["power", "price"]);
+        assert_eq!(names("sort price "), ["asc", "desc"]);
+        assert_eq!(names("sort price d"), ["desc"]);
         assert_eq!(
             parse("export code"),
             Ok(Command::Export(Some(ExportKind::Code)))
@@ -783,6 +920,9 @@ mod tests {
             ("exp", "export"),
             ("importc", "importcards"),
             ("updatec", "updatecards"),
+            ("updatep", "updateprices"),
+            ("so price", "sort"),
+            ("pri 5+", "price"),
             ("pus", "push"),
             ("pul!", "pull"),
             ("lib", "library"),

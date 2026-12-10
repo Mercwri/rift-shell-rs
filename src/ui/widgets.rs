@@ -14,6 +14,27 @@ use super::theme;
 /// Lines kept visible above and below the cursor.
 pub const SCROLLOFF: usize = 3;
 
+/// The change from `previous` to `now` cents, e.g. "▲$0.20 +19%", in
+/// green up or red down; "unchanged" when they're equal.
+pub fn price_change(now: i64, previous: i64) -> Span<'static> {
+    use crate::prices::dollars;
+    let diff = now - previous;
+    if diff == 0 {
+        return Span::styled("unchanged", theme::LABEL);
+    }
+    let pct = if previous > 0 {
+        format!(" {:+.0}%", diff as f64 * 100.0 / previous as f64)
+    } else {
+        String::new()
+    };
+    let (arrow, style) = if diff > 0 {
+        ("▲", theme::PRICE_UP)
+    } else {
+        ("▼", theme::PRICE_DOWN)
+    };
+    Span::styled(format!("{arrow}{}{pct}", dollars(diff.abs())), style)
+}
+
 pub fn fill(frame: &mut Frame, area: Rect, style: Style) {
     frame.render_widget(Block::new().style(style), area);
 }

@@ -21,6 +21,7 @@ use crate::store::SharedStore;
 use crate::ui::deckview::{self, Problems};
 use crate::ui::keys::{Key, library as keys, nav};
 use crate::ui::msg::{Cmd, Msg, err_string};
+use crate::ui::pricechart::PriceGraph;
 
 /// Which window has focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +42,9 @@ pub struct Model {
 
     cards: Vec<Card>,
     filter: CardFilter,
+    /// `:sort`.
+    sort_by: SortField,
+    order: SortOrder,
     /// `F` pauses the filter without forgetting it.
     filters_active: bool,
     cursor: usize,
@@ -61,6 +65,8 @@ pub struct Model {
     hover: bool,
     /// The art float lays the card's text over the art (`t` toggles).
     hover_text: bool,
+    /// The `gp` price graph float.
+    graph: Option<PriceGraph>,
 
     active_deck: Option<Deck>,
     /// Full card data for the active deck's entries, so the deck window and
@@ -94,6 +100,8 @@ impl Model {
             store,
             cards: Vec::new(),
             filter: CardFilter::default(),
+            sort_by: SortField::Code,
+            order: SortOrder::Asc,
             filters_active: true,
             cursor: 0,
             focus: Focus::List,
@@ -107,6 +115,7 @@ impl Model {
             sets: Vec::new(),
             hover: false,
             hover_text: true,
+            graph: None,
             active_deck: None,
             deck_cards: HashMap::new(),
             deck_cursor: 0,
@@ -129,7 +138,7 @@ impl Model {
 
     /// Whether a float is taking every key.
     pub fn capturing(&self) -> bool {
-        self.filter_picker.is_some() || self.hover
+        self.filter_picker.is_some() || self.hover || self.graph.is_some()
     }
 
     pub fn reload_cards(&mut self) -> Cmd {
@@ -202,6 +211,19 @@ impl Model {
     }
 
     /// Replaces the filter and reloads.
+    /// The list's order.
+    pub fn sort(&self) -> (SortField, SortOrder) {
+        (self.sort_by, self.order)
+    }
+
+    /// Reorders the list, keeping the cursor on its card.
+    pub fn set_sort(&mut self, sort_by: SortField, order: SortOrder) -> Cmd {
+        self.sort_by = sort_by;
+        self.order = order;
+        self.focus = Focus::List;
+        self.load_cards(true)
+    }
+
     pub fn apply_filter(&mut self, filter: CardFilter) -> Cmd {
         self.filter = filter;
         self.filters_active = true;
@@ -334,6 +356,10 @@ impl Model {
     }
 
     pub fn handle_key(&mut self, key: &Key) -> Cmd {
+        if self.graph.is_some() {
+            self.graph = None;
+            return Cmd::None;
+        }
         if self.hover {
             if key.is(&keys::HOVER_TEXT) {
                 self.hover_text = !self.hover_text;
@@ -433,6 +459,23 @@ impl Model {
                 self.hover = true;
             }
             return Cmd::None;
+        }
+        if key.is(&keys::PRICE_GRAPH) {
+            let Some(card) = self.selected_card() else {
+                return Cmd::None;
+            };
+            let graph = self
+                .store
+                .lock()
+                .price_history(&card.public_code)
+                .map(|h| PriceGraph::new(card, h));
+            return match graph {
+                Ok(g) => {
+                    self.graph = Some(g);
+                    Cmd::None
+                }
+                Err(e) => Cmd::error(format!("Price history: {e:#}")),
+            };
         }
         if key.is(&keys::LINKS) {
             return self.links();
@@ -667,12 +710,13 @@ impl Model {
             .map(|d| d.unique_codes())
             .unwrap_or_default();
         let store = self.store.clone();
+        let (sort_by, order) = (self.sort_by, self.order);
         Cmd::task(move || {
             let store = store.lock();
             let query = CardQuery {
                 filter,
-                sort_by: SortField::Code,
-                order: SortOrder::Asc,
+                sort_by,
+                order,
                 ..Default::default()
             };
             let result = store.query_cards(&query).map(|cards| {
@@ -716,6 +760,19 @@ pub fn build_link_filter(card: &Card) -> Option<CardFilter> {
     })
 }
 
+/// The statusline's note of a list's order, e.g. "by price ↓"; none for
+/// the usual collector-code order.
+pub fn sort_crumb(field: SortField, order: SortOrder) -> Option<String> {
+    if (field, order) == (SortField::Code, SortOrder::Asc) {
+        return None;
+    }
+    let arrow = match order {
+        SortOrder::Asc => "↑",
+        SortOrder::Desc => "↓",
+    };
+    Some(format!("by {} {arrow}", field.name()))
+}
+
 /// The statusline's description of a filter, as breadcrumb parts.
 pub fn filter_crumbs(f: &CardFilter) -> Vec<String> {
     let join = |parts: Vec<&str>, sep: &str| parts.join(sep);
@@ -744,6 +801,15 @@ pub fn filter_crumbs(f: &CardFilter) -> Vec<String> {
     }
     if !f.tag.is_empty() {
         parts.push(format!("#{}", f.tag));
+    }
+    if f.min_price.is_some() || f.max_price.is_some() {
+        use crate::prices::dollars;
+        parts.push(match (f.min_price, f.max_price) {
+            (Some(lo), Some(hi)) => format!("{}–{}", dollars(lo), dollars(hi)),
+            (Some(lo), None) => format!("≥{}", dollars(lo)),
+            (None, Some(hi)) => format!("≤{}", dollars(hi)),
+            (None, None) => unreachable!(),
+        });
     }
     if f.all_printings {
         parts.push("all printings".into());

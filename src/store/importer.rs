@@ -200,6 +200,83 @@ mod tests {
     }"#;
 
     #[test]
+    fn sorts_and_filters_by_price() {
+        use crate::models::SortOrder;
+        use crate::prices::Quote;
+        let mut store = Store::open_in_memory().unwrap();
+        store
+            .import_catalog(&Catalog::from_slice(SNAPSHOT.as_bytes()).unwrap())
+            .unwrap();
+        let quote = |code: &str, cents| Quote {
+            card_code: code.into(),
+            cents,
+            foil: false,
+            product_id: 1,
+        };
+        // Day 1: legend $1, Kai'Sa $4. Day 2: legend $3 (+200%), Kai'Sa $5
+        // (+25%), Scorcher $0.10 (no change yet).
+        store
+            .save_prices(
+                "2026-12-01",
+                &[quote("OGN-247/298", 100), quote("OGN-039/298", 400)],
+            )
+            .unwrap();
+        store
+            .save_prices(
+                "2026-12-02",
+                &[
+                    quote("OGN-247/298", 300),
+                    quote("OGN-039/298", 500),
+                    quote("OGN-001/298", 10),
+                ],
+            )
+            .unwrap();
+        let codes = |sort_by, order, filter: CardFilter| -> Vec<String> {
+            store
+                .query_cards(&CardQuery {
+                    filter,
+                    sort_by,
+                    order,
+                    ..Default::default()
+                })
+                .unwrap()
+                .into_iter()
+                .map(|c| c.public_code)
+                .collect()
+        };
+        let all = CardFilter {
+            all_printings: true,
+            ..Default::default()
+        };
+        // Unpriced cards come last either way.
+        assert_eq!(
+            codes(SortField::Price, SortOrder::Desc, all.clone()),
+            ["OGN-039/298", "OGN-247/298", "OGN-001/298", "OGN-039a/298"]
+        );
+        assert_eq!(
+            codes(SortField::Price, SortOrder::Asc, all.clone()),
+            ["OGN-001/298", "OGN-247/298", "OGN-039/298", "OGN-039a/298"]
+        );
+        assert_eq!(
+            codes(SortField::Change, SortOrder::Desc, all.clone()),
+            ["OGN-247/298", "OGN-039/298", "OGN-001/298", "OGN-039a/298"]
+        );
+        let priced = |lo, hi| CardFilter {
+            min_price: lo,
+            max_price: hi,
+            ..all.clone()
+        };
+        assert_eq!(
+            codes(SortField::Code, SortOrder::Asc, priced(Some(100), None)),
+            ["OGN-039/298", "OGN-247/298"]
+        );
+        assert_eq!(
+            codes(SortField::Code, SortOrder::Asc, priced(None, Some(300))),
+            ["OGN-001/298", "OGN-247/298"]
+        );
+    }
+
+    #[test]
     fn imports_and_queries_cards() {
         let mut store = Store::open_in_memory().unwrap();
         let catalog = Catalog::from_slice(SNAPSHOT.as_bytes()).unwrap();
