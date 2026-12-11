@@ -248,6 +248,25 @@ pub mod collection {
     pub const PRICE_GRAPH: Binding = Binding(&["gp"]);
 }
 
+/// In the `gp` price graph float. Floats take raw keys: no counts or chords.
+pub mod graph {
+    use super::Binding;
+    pub const ZOOM_IN: Binding = Binding(&["+", "=", "i", "k", "up"]);
+    pub const ZOOM_OUT: Binding = Binding(&["-", "_", "o", "j", "down"]);
+    /// A quarter of the view earlier / later.
+    pub const SCROLL_BACK: Binding = Binding(&["h", "left"]);
+    pub const SCROLL_FORWARD: Binding = Binding(&["l", "right"]);
+    /// A whole view earlier / later.
+    pub const PAGE_BACK: Binding = Binding(&["H", "pgup", "ctrl+b"]);
+    pub const PAGE_FORWARD: Binding = Binding(&["L", "pgdown", "ctrl+f"]);
+    /// The first / latest prices, at the same zoom.
+    pub const START: Binding = Binding(&["0", "^", "home"]);
+    pub const END: Binding = Binding(&["$", "end"]);
+    /// Zoom out to the whole history.
+    pub const ALL: Binding = Binding(&["a", "f"]);
+    pub const CLOSE: Binding = Binding(&["esc", "q", "enter"]);
+}
+
 pub mod assignments {
     use super::Binding;
     pub const FOCUS_BOXES: Binding = Binding(&["h", "left", "ctrl+w h"]);

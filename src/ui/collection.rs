@@ -26,7 +26,7 @@ use crate::ui::keys::{Key, collection as keys, nav};
 use crate::ui::library::filter::{FilterPicker, Picked};
 use crate::ui::library::{filter_crumbs, sort_crumb};
 use crate::ui::msg::{Cmd, CollectionData, Msg, PromptKind, err_string};
-use crate::ui::pricechart::PriceGraph;
+use crate::ui::pricechart::{GraphKey, PriceGraph};
 use crate::ui::text::{fit, pad_left, width};
 use crate::ui::theme;
 use crate::ui::widgets::{cursor_line, end_of_buffer, line_number, render_lines, scroll, winbar};
@@ -299,8 +299,10 @@ impl Model {
     // ── Keys ────────────────────────────────────────────────────────────────
 
     pub fn handle_key(&mut self, key: &Key) -> Cmd {
-        if self.graph.is_some() {
-            self.graph = None;
+        if let Some(graph) = &mut self.graph {
+            if graph.handle_key(key) == GraphKey::Close {
+                self.graph = None;
+            }
             return Cmd::None;
         }
         if let Some(picker) = &mut self.picker {

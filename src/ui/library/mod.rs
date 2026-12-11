@@ -21,7 +21,7 @@ use crate::store::SharedStore;
 use crate::ui::deckview::{self, Problems};
 use crate::ui::keys::{Key, library as keys, nav};
 use crate::ui::msg::{Cmd, Msg, err_string};
-use crate::ui::pricechart::PriceGraph;
+use crate::ui::pricechart::{GraphKey, PriceGraph};
 
 /// Which window has focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -356,8 +356,10 @@ impl Model {
     }
 
     pub fn handle_key(&mut self, key: &Key) -> Cmd {
-        if self.graph.is_some() {
-            self.graph = None;
+        if let Some(graph) = &mut self.graph {
+            if graph.handle_key(key) == GraphKey::Close {
+                self.graph = None;
+            }
             return Cmd::None;
         }
         if self.hover {
