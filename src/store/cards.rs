@@ -173,6 +173,10 @@ impl Store {
                 );
                 format!("{change} IS NULL, {change} {order}, {by_code}")
             }
+            SortField::Owned => format!(
+                "COALESCE((SELECT o.quantity FROM collection o WHERE o.card_code = c.card_code), 0) \
+                 {order}, {by_code}"
+            ),
         };
         sql.push_str(&format!(" ORDER BY {sort}"));
 

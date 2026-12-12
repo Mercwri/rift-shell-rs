@@ -804,6 +804,7 @@ mod tests {
         assert_eq!(parse("so pr asc"), Ok(Command::Sort(F::Price, Asc)));
         assert_eq!(parse("sort ch"), Ok(Command::Sort(F::Change, Desc)));
         assert_eq!(parse("sort Name desc"), Ok(Command::Sort(F::Name, Desc)));
+        assert_eq!(parse("sort owned"), Ok(Command::Sort(F::Owned, Desc)));
         assert!(parse("sort colour").is_err());
         assert!(parse("sort price sideways").is_err());
         assert!(parse("sort price asc now").is_err());

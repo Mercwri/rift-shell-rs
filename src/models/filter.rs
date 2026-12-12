@@ -91,6 +91,8 @@ pub enum SortField {
     Price,
     /// The change since the previous price, as a share of it.
     Change,
+    /// Copies of the printing owned.
+    Owned,
 }
 
 impl SortField {
@@ -104,6 +106,7 @@ impl SortField {
         (SortField::Rarity, "rarity"),
         (SortField::Price, "price"),
         (SortField::Change, "change"),
+        (SortField::Owned, "owned"),
     ];
 
     pub fn name(self) -> &'static str {
@@ -113,11 +116,11 @@ impl SortField {
             .map_or("code", |(_, n)| n)
     }
 
-    /// The order a field sorts in when none is given: prices and changes
-    /// biggest first, everything else up.
+    /// The order a field sorts in when none is given: prices, changes and
+    /// copies owned biggest first, everything else up.
     pub fn default_order(self) -> SortOrder {
         match self {
-            SortField::Price | SortField::Change => SortOrder::Desc,
+            SortField::Price | SortField::Change | SortField::Owned => SortOrder::Desc,
             _ => SortOrder::Asc,
         }
     }

@@ -125,7 +125,7 @@ const COMMANDS: Section = (
         (":type spell", "filter by card type"),
         (":energy 2-4", "also :power, :might"),
         (":price 5+", "filter by price: 0.5-2, -1"),
-        (":sort price", "also name energy change… [asc|desc]"),
+        (":sort price", "also name energy owned… [asc|desc]"),
         (":rarity e s", "filter by rarity"),
         (":sets OGN SFD", "filter by set"),
         (":tag Ionia", "filter by tag"),

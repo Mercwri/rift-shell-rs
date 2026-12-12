@@ -149,7 +149,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{CardFilter, CardQuery, CardType, Domain, SortField};
+    use crate::models::{CardFilter, CardQuery, CardType, Domain, SortField, SortOrder};
 
     const SNAPSHOT: &str = r#"{
       "schema_version": 1, "locale": "en_US", "fetched_at": "2026-10-26T20:27:52.627Z",
@@ -201,7 +201,6 @@ mod tests {
 
     #[test]
     fn sorts_and_filters_by_price() {
-        use crate::models::SortOrder;
         use crate::prices::Quote;
         let mut store = Store::open_in_memory().unwrap();
         store
@@ -273,6 +272,41 @@ mod tests {
         assert_eq!(
             codes(SortField::Code, SortOrder::Asc, priced(None, Some(300))),
             ["OGN-001/298", "OGN-247/298"]
+        );
+    }
+
+    #[test]
+    fn sorts_by_copies_owned() {
+        let mut store = Store::open_in_memory().unwrap();
+        store
+            .import_catalog(&Catalog::from_slice(SNAPSHOT.as_bytes()).unwrap())
+            .unwrap();
+        store.set_owned("OGN-039/298", 1).unwrap();
+        store.set_owned("OGN-001/298", 3).unwrap();
+        let codes = |order| -> Vec<String> {
+            store
+                .query_cards(&CardQuery {
+                    filter: CardFilter {
+                        all_printings: true,
+                        ..Default::default()
+                    },
+                    sort_by: SortField::Owned,
+                    order,
+                    ..Default::default()
+                })
+                .unwrap()
+                .into_iter()
+                .map(|c| c.public_code)
+                .collect()
+        };
+        // Unowned printings count as 0, in code order among themselves.
+        assert_eq!(
+            codes(SortOrder::Desc),
+            ["OGN-001/298", "OGN-039/298", "OGN-039a/298", "OGN-247/298"]
+        );
+        assert_eq!(
+            codes(SortOrder::Asc),
+            ["OGN-039a/298", "OGN-247/298", "OGN-039/298", "OGN-001/298"]
         );
     }
 
