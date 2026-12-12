@@ -253,6 +253,7 @@ pub enum ExportKind {
     Txt,
     Clip,
     Png,
+    Note,
     Code,
 }
 
@@ -268,6 +269,11 @@ pub const EXPORT_KINDS: &[(ExportKind, &str, &str)] = &[
         "Copy the decklist to the clipboard",
     ),
     (ExportKind::Png, "png", "Save a deck image .png"),
+    (
+        ExportKind::Note,
+        "note",
+        "Save a phone-sized .png of the decklist and the cards missing",
+    ),
     (
         ExportKind::Code,
         "code",
@@ -517,7 +523,9 @@ pub fn parse(line: &str) -> Result<Command, String> {
                     .iter()
                     .find(|(_, n, _)| *n == r)
                     .map(|(k, _, _)| *k)
-                    .ok_or_else(|| format!("Unknown export format: {r} (txt, clip, png, code)"))?,
+                    .ok_or_else(|| {
+                        format!("Unknown export format: {r} (txt, clip, png, note, code)")
+                    })?,
             ),
         }),
         "importcards" => Command::ImportCards(rest.to_string()),
@@ -876,7 +884,11 @@ mod tests {
         assert_eq!((start, c[0].0.as_str()), (4, "Bandle City"));
         let (_, c) = complete("export ", &src);
         let names: Vec<&str> = c.iter().map(|x| x.0.as_str()).collect();
-        assert_eq!(names, ["txt", "clip", "png", "code"]);
+        assert_eq!(names, ["txt", "clip", "png", "note", "code"]);
+        assert_eq!(
+            parse("export note"),
+            Ok(Command::Export(Some(ExportKind::Note)))
+        );
         let names = |line: &str| -> Vec<String> {
             complete(line, &src).1.into_iter().map(|x| x.0).collect()
         };

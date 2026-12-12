@@ -4,6 +4,7 @@
 
 mod export;
 mod import;
+mod note;
 mod shareimage;
 
 use std::cell::Cell;
@@ -171,6 +172,7 @@ impl Model {
                 export::copy_to_clipboard_cmd(list(), "Decklist copied to the clipboard")
             }
             ExportKind::Code => export::copy_deck_code_cmd(deck),
+            ExportKind::Note => note::export_note_cmd(deck.clone(), self.store.clone()),
             ExportKind::Png => shareimage::export_image_cmd(
                 deck.clone(),
                 self.store.clone(),

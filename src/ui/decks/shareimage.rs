@@ -29,24 +29,24 @@ use crate::ui::msg::{Cmd, ExportOutcome, Msg, err_string};
 use crate::ui::text::truncate;
 
 // Colors mirror the TUI palette so the image matches it.
-const BG_BASE: Rgba<u8> = Rgba([0x11, 0x18, 0x27, 0xff]);
-const BG_PANEL: Rgba<u8> = Rgba([0x1F, 0x29, 0x37, 0xff]);
-const BORDER: Rgba<u8> = Rgba([0x4B, 0x55, 0x63, 0xff]);
-const TITLE: Rgba<u8> = Rgba([0xFF, 0xFF, 0xFF, 0xff]);
-const HEADER: Rgba<u8> = Rgba([0xF9, 0xFA, 0xFB, 0xff]);
-const MUTED: Rgba<u8> = Rgba([0x9C, 0xA3, 0xAF, 0xff]);
-const VALUE: Rgba<u8> = Rgba([0xD1, 0xD5, 0xDB, 0xff]);
+pub(super) const BG_BASE: Rgba<u8> = Rgba([0x11, 0x18, 0x27, 0xff]);
+pub(super) const BG_PANEL: Rgba<u8> = Rgba([0x1F, 0x29, 0x37, 0xff]);
+pub(super) const BORDER: Rgba<u8> = Rgba([0x4B, 0x55, 0x63, 0xff]);
+pub(super) const TITLE: Rgba<u8> = Rgba([0xFF, 0xFF, 0xFF, 0xff]);
+pub(super) const HEADER: Rgba<u8> = Rgba([0xF9, 0xFA, 0xFB, 0xff]);
+pub(super) const MUTED: Rgba<u8> = Rgba([0x9C, 0xA3, 0xAF, 0xff]);
+pub(super) const VALUE: Rgba<u8> = Rgba([0xD1, 0xD5, 0xDB, 0xff]);
 
 // The Go fonts (BSD-licensed; see assets/fonts/LICENSE).
-static REGULAR: LazyLock<FontRef<'static>> = LazyLock::new(|| {
+pub(super) static REGULAR: LazyLock<FontRef<'static>> = LazyLock::new(|| {
     FontRef::try_from_slice(include_bytes!("../../../assets/fonts/Go-Regular.ttf"))
         .expect("embedded Go-Regular.ttf is valid")
 });
-static BOLD: LazyLock<FontRef<'static>> = LazyLock::new(|| {
+pub(super) static BOLD: LazyLock<FontRef<'static>> = LazyLock::new(|| {
     FontRef::try_from_slice(include_bytes!("../../../assets/fonts/Go-Bold.ttf"))
         .expect("embedded Go-Bold.ttf is valid")
 });
-static MONO: LazyLock<FontRef<'static>> = LazyLock::new(|| {
+pub(super) static MONO: LazyLock<FontRef<'static>> = LazyLock::new(|| {
     FontRef::try_from_slice(include_bytes!("../../../assets/fonts/Go-Mono.ttf"))
         .expect("embedded Go-Mono.ttf is valid")
 });
@@ -70,33 +70,33 @@ fn thumb_h() -> i32 {
 
 /// A font at a size in pixels per em (as with a 72 DPI point size).
 #[derive(Clone, Copy)]
-struct Face {
+pub(super) struct Face {
     font: &'static FontRef<'static>,
     scale: PxScale,
 }
 
 impl Face {
-    fn new(font: &'static FontRef<'static>, size: f32) -> Self {
+    pub(super) fn new(font: &'static FontRef<'static>, size: f32) -> Self {
         // ab_glyph scales by ascent-descent; convert from an em size.
         let units_per_em = font.units_per_em().unwrap_or(1000.0);
         let scale = PxScale::from(size * font.height_unscaled() / units_per_em);
         Self { font, scale }
     }
 
-    fn ascent(&self) -> i32 {
+    pub(super) fn ascent(&self) -> i32 {
         self.font.as_scaled(self.scale).ascent().ceil() as i32
     }
 
-    fn descent(&self) -> i32 {
+    pub(super) fn descent(&self) -> i32 {
         (-self.font.as_scaled(self.scale).descent()).ceil() as i32
     }
 
-    fn line_height(&self) -> i32 {
+    pub(super) fn line_height(&self) -> i32 {
         let f = self.font.as_scaled(self.scale);
         (f.ascent() - f.descent() + f.line_gap()).ceil() as i32
     }
 
-    fn measure(&self, s: &str) -> i32 {
+    pub(super) fn measure(&self, s: &str) -> i32 {
         let f = self.font.as_scaled(self.scale);
         let mut w = 0.0;
         let mut prev = None;
@@ -113,18 +113,18 @@ impl Face {
 }
 
 /// An RGBA buffer with text/shape helpers.
-struct Canvas {
-    img: RgbaImage,
+pub(super) struct Canvas {
+    pub(super) img: RgbaImage,
 }
 
 impl Canvas {
-    fn new(w: i32, h: i32) -> Self {
+    pub(super) fn new(w: i32, h: i32) -> Self {
         Self {
             img: RgbaImage::from_pixel(w.max(1) as u32, h.max(1) as u32, BG_BASE),
         }
     }
 
-    fn fill(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, col: Rgba<u8>) {
+    pub(super) fn fill(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, col: Rgba<u8>) {
         let (w, h) = (self.img.width() as i32, self.img.height() as i32);
         for y in y0.max(0)..y1.min(h) {
             for x in x0.max(0)..x1.min(w) {
@@ -141,7 +141,7 @@ impl Canvas {
     }
 
     /// Draws `s` with its baseline at (x, y).
-    fn text(&mut self, x: i32, y: i32, s: &str, face: Face, col: Rgba<u8>) {
+    pub(super) fn text(&mut self, x: i32, y: i32, s: &str, face: Face, col: Rgba<u8>) {
         let f = face.font.as_scaled(face.scale);
         let (w, h) = (self.img.width() as i32, self.img.height() as i32);
         let mut caret = x as f32;
@@ -174,7 +174,7 @@ impl Canvas {
         }
     }
 
-    fn text_centered(&mut self, cx: i32, y: i32, s: &str, face: Face, col: Rgba<u8>) {
+    pub(super) fn text_centered(&mut self, cx: i32, y: i32, s: &str, face: Face, col: Rgba<u8>) {
         let w = face.measure(s);
         self.text(cx - w / 2, y, s, face, col);
     }

@@ -30,48 +30,62 @@ use crate::ui::msg::{Cmd, ExportOutcome, Msg, err_string};
 ///
 /// Cards missing from `cards` are listed under the main deck by code.
 pub fn format_deck_list(deck: &Deck, cards: &HashMap<String, Card>) -> String {
-    let line = |e: &DeckEntry| {
-        let name = cards
-            .get(&e.card_code)
-            .map_or(e.card_code.as_str(), |c| c.display_name.as_str());
-        format!("{} {} {}\n", e.quantity, e.card_code, name)
-    };
+    let mut out = String::new();
+    for (title, entries) in deck_sections(deck, cards) {
+        out.push_str(&format!("# {title}\n"));
+        for e in &entries {
+            out.push_str(&format!(
+                "{} {} {}\n",
+                e.quantity,
+                e.card_code,
+                card_name(e, cards)
+            ));
+        }
+    }
+    out
+}
+
+/// A deck entry's card name, or its code if the card isn't known.
+pub fn card_name<'a>(e: &'a DeckEntry, cards: &'a HashMap<String, Card>) -> &'a str {
+    cards
+        .get(&e.card_code)
+        .map_or(e.card_code.as_str(), |c| c.display_name.as_str())
+}
+
+/// The deck's parts in decklist order (legend, champion, main deck,
+/// battlefields, runes, sideboard, tokens), leaving out empty ones.
+pub fn deck_sections(
+    deck: &Deck,
+    cards: &HashMap<String, Card>,
+) -> Vec<(&'static str, Vec<DeckEntry>)> {
     let zone_of = |e: &&DeckEntry| cards.get(&e.card_code).map_or(Zone::Main, Zone::of);
+    let in_zone = |zone: Zone| -> Vec<DeckEntry> {
+        deck.entries
+            .iter()
+            .filter(|e| e.quantity > 0 && zone_of(e) == zone)
+            .cloned()
+            .collect()
+    };
+    let counted = |entries: &[DeckEntry]| -> Vec<DeckEntry> {
+        entries.iter().filter(|e| e.quantity > 0).cloned().collect()
+    };
     let champion: Vec<DeckEntry> = deck
         .champion
         .iter()
         .map(|c| DeckEntry::new(c.clone(), 1))
         .collect();
-    let in_zone = |zone: Zone| -> Vec<&DeckEntry> {
-        deck.entries
-            .iter()
-            .filter(|e| e.quantity > 0 && zone_of(e) == zone)
-            .collect()
-    };
-    let sections: Vec<(&str, Vec<&DeckEntry>)> = vec![
+    vec![
         (Zone::Legend.label(), in_zone(Zone::Legend)),
-        ("Champion", champion.iter().collect()),
+        ("Champion", champion),
         (Zone::Main.label(), in_zone(Zone::Main)),
         (Zone::Battlefield.label(), in_zone(Zone::Battlefield)),
         (Zone::Rune.label(), in_zone(Zone::Rune)),
-        (
-            "Sideboard",
-            deck.sideboard.iter().filter(|e| e.quantity > 0).collect(),
-        ),
-        (
-            "Tokens",
-            deck.tokens.iter().filter(|e| e.quantity > 0).collect(),
-        ),
-    ];
-    let mut out = String::new();
-    for (title, entries) in sections {
-        if entries.is_empty() {
-            continue;
-        }
-        out.push_str(&format!("# {title}\n"));
-        out.extend(entries.into_iter().map(line));
-    }
-    out
+        ("Sideboard", counted(&deck.sideboard)),
+        ("Tokens", counted(&deck.tokens)),
+    ]
+    .into_iter()
+    .filter(|(_, entries)| !entries.is_empty())
+    .collect()
 }
 
 pub fn export_deck_cmd(deck: Deck, list: String) -> Cmd {
