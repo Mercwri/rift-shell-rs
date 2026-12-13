@@ -79,7 +79,7 @@ const SPECS: &[Spec] = &[
         "export",
         3,
         Arg::Export,
-        "[txt|clip|png|code]",
+        "[txt|clip|png|note|code]",
         "Export the open deck",
     ),
     spec(
@@ -116,6 +116,13 @@ const SPECS: &[Spec] = &[
         Arg::None,
         "",
         "Copy the remote database's decks and collection here (! to overwrite local changes)",
+    ),
+    spec(
+        "session",
+        4,
+        Arg::None,
+        "",
+        "List what this session added to the collection, and its worth (! to start over)",
     ),
     spec("library", 3, Arg::None, "", "Go to the card library"),
     spec("decks", 4, Arg::None, "", "Go to the deck list"),
@@ -311,6 +318,11 @@ pub enum Command {
     Push {
         force: bool,
     },
+    /// `:session`: what this session added to the collection; `reset`
+    /// (`:session!`) starts the tally over.
+    Session {
+        reset: bool,
+    },
     /// `:pull`; `force` (`:pull!`) overwrites local changes.
     Pull {
         force: bool,
@@ -493,7 +505,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         _ => (word, false),
     };
     let spec = find_spec(word).ok_or_else(|| format!("Not a command: {word}"))?;
-    if bang && !matches!(spec.name, "push" | "pull") {
+    if bang && !matches!(spec.name, "push" | "pull" | "session") {
         return Err(format!("No ! allowed: {}", spec.name));
     }
     let need = |what: &str| -> Result<String, String> {
@@ -532,6 +544,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "updatecards" => Command::UpdateCards,
         "updateprices" => Command::UpdatePrices,
         "push" => Command::Push { force: bang },
+        "session" => Command::Session { reset: bang },
         "pull" => Command::Pull { force: bang },
         "library" => Command::View(ViewName::Library),
         "decks" => Command::View(ViewName::Decks),
@@ -919,6 +932,8 @@ mod tests {
     fn bang_forces_a_sync() {
         assert_eq!(parse("push"), Ok(Command::Push { force: false }));
         assert_eq!(parse("push!"), Ok(Command::Push { force: true }));
+        assert_eq!(parse("sess"), Ok(Command::Session { reset: false }));
+        assert_eq!(parse("session!"), Ok(Command::Session { reset: true }));
         assert_eq!(parse("pul!"), Ok(Command::Pull { force: true }));
         assert_eq!(parse("q!"), Ok(Command::Quit));
         assert!(parse("edit! x").is_err());

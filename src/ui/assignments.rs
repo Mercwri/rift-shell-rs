@@ -25,6 +25,7 @@ use crate::ui::keys::{Key, assignments as keys, nav};
 use crate::ui::library::filter::{FilterPicker, Picked};
 use crate::ui::library::filter_crumbs;
 use crate::ui::msg::{AssignmentsData, Cmd, Msg, PromptKind, err_string};
+use crate::ui::session::Added;
 use crate::ui::text::{fit, pad_left, width};
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -56,6 +57,9 @@ pub struct Model {
     box_cursor: usize,
     box_offset: Cell<usize>,
 
+    /// What this session has added to the collection: filling a box with
+    /// cards not owned yet owns them.
+    added: Added,
     /// Every owned printing, not just the selected box's.
     show_owned: bool,
     /// Only the linked deck's cards the box is still short of.
@@ -76,9 +80,10 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn new(store: SharedStore) -> Self {
+    pub fn new(store: SharedStore, added: Added) -> Self {
         Self {
             store,
+            added,
             cards: Vec::new(),
             owned: HashMap::new(),
             boxes: Vec::new(),
@@ -445,6 +450,7 @@ impl Model {
         }
         if newly_owned > 0 {
             self.owned.insert(code.clone(), newly_owned);
+            self.added.record(&code, newly_owned);
         }
         if let Some(b) = self.boxes.iter_mut().find(|b| b.id == id) {
             if want > 0 {

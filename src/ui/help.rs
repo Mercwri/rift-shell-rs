@@ -76,6 +76,7 @@ const COLLECTION: Section = (
         ("m", "only the deck's cards to get"),
         ("o", "only cards owned"),
         ("gp", "price graph"),
+        (":session", "what this session added, and its worth"),
     ],
 );
 

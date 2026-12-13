@@ -156,6 +156,8 @@ With the deck window focused, motions move through the deck and add/remove act o
 | `m` | Only the open deck's cards you're short of |
 | `o` | Only cards you own |
 
+The header totals what you've added since the app started, in copies and at the latest prices: `+9 copies, +$37.20 this session`. Copies taken out count against it, so a mistake put right cancels out, and filling a box with cards you didn't own yet counts too; a `:pull` doesn't. `:session` lists just the printings added this session, and `:session!` starts the tally over, say before opening the next pack. The tally lives only as long as the app is open.
+
 The Deck and Short columns count by card name: owning two standard Fury Runes and one alternate-art covers a deck's three. A deck needs everything it uses: legend, chosen champion, main deck, battlefields, runes and sideboard. The Box column counts copies in storage boxes; owned can't go below it.
 
 **Quick entry** (`i`) asks for collector numbers as printed on the cards, in the set the filter picker chose (or any set, if a number is only in one): `42`, `42a`, `300*`, `R01`. `x3` after one adds three copies, a leading `-` removes them, and `SFD-42` names another set. Several can go on one line, separated by spaces. The prompt shows what the last line did and stays open for the next; Enter on an empty line ends it. A line with a mistake changes nothing and comes back to fix.
@@ -196,6 +198,7 @@ Commands can be abbreviated as in Vim (`:e`, `:w`, `:q`), and Up/Down recall ear
 | `:importc[ards] [path]` | Load card data |
 | `:lib[rary]` / `:deck[s]` / `:ana[lysis]` / `:coll[ection]` / `:assign[ments]` (`:boxes`) | Switch view |
 | `:link {deck}` / `:unl[ink]` | Link the selected box to a deck / unlink it |
+| `:sess[ion]` / `:session!` | List what this session added to the collection, and its worth / start the tally over |
 | `:se[arch] {text}` / `:noh[lsearch]` | Search by name / clear the search |
 | `:fi[lter]` / `:nof[ilter]` | Open the filter picker / clear every filter (in the Collection and Assignments, theirs) |
 | `:dom[ain] {domain}…` | Cards with any of these domains, e.g. `:domain fury mind` |

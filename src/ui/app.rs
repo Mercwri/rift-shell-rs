@@ -18,6 +18,7 @@ use super::keys::{
     library as lib_keys,
 };
 use super::msg::{Cmd, Echo, Level, Msg, PromptKind, err_string};
+use super::session::Added;
 use super::text::{split_line, width};
 use super::theme::{self, Mode};
 use super::widgets::{fill, render_lines};
@@ -106,8 +107,10 @@ impl App {
         let library = library::Model::new(store.clone(), image_dir.clone());
         let decks = decks::Model::new(store.clone(), image_dir);
         let analysis = analysis::Model::new(store.clone());
-        let collection = collection::Model::new(store.clone());
-        let assignments = assignments::Model::new(store.clone());
+        // Shared, so a box filled with new cards counts as added too.
+        let added = Added::default();
+        let collection = collection::Model::new(store.clone(), added.clone());
+        let assignments = assignments::Model::new(store.clone(), added);
         Self {
             store,
             width: 0,
@@ -961,6 +964,19 @@ impl App {
                 ])
             }
             Command::Push { force } => self.sync(false, force),
+            Command::Session { reset } => {
+                let load = if self.view == View::Collection {
+                    Cmd::None
+                } else {
+                    self.switch_view(View::Collection)
+                };
+                let note = if reset {
+                    self.collection.reset_added()
+                } else {
+                    self.collection.show_added()
+                };
+                Cmd::batch([load, note])
+            }
             Command::Pull { force } => self.sync(true, force),
             Command::View(v) => self.switch_view(match v {
                 ViewName::Library => View::Library,

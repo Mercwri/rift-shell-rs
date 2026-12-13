@@ -27,7 +27,8 @@ use crate::ui::library::filter::{FilterPicker, Picked};
 use crate::ui::library::{filter_crumbs, sort_crumb};
 use crate::ui::msg::{Cmd, CollectionData, Msg, PromptKind, err_string};
 use crate::ui::pricechart::{GraphKey, PriceGraph};
-use crate::ui::text::{fit, pad_left, width};
+use crate::ui::session::Added;
+use crate::ui::text::{fit, pad_left, split_line, width};
 use crate::ui::theme;
 use crate::ui::widgets::{cursor_line, end_of_buffer, line_number, render_lines, scroll, winbar};
 
@@ -62,6 +63,10 @@ pub struct Model {
     deck_only: bool,
     /// Only printings owned.
     owned_only: bool,
+    /// What this session has added to the collection.
+    added: Added,
+    /// Only printings added (or taken out) this session: `:session`.
+    added_only: bool,
     /// The filter picker's domains, types, rarities and sets.
     filter: CardFilter,
     /// `:sort`.
@@ -82,7 +87,7 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn new(store: SharedStore) -> Self {
+    pub fn new(store: SharedStore, added: Added) -> Self {
         Self {
             store,
             cards: Vec::new(),
@@ -98,6 +103,8 @@ impl Model {
             short_only: false,
             deck_only: false,
             owned_only: false,
+            added,
+            added_only: false,
             filter: CardFilter::default(),
             picker: None,
             graph: None,
@@ -202,6 +209,30 @@ impl Model {
         Cmd::echo(note)
     }
 
+    /// `:session`: lists the printings added this session, and their worth.
+    pub fn show_added(&mut self) -> Cmd {
+        if self.added.is_empty() {
+            self.added_only = false;
+            self.refresh();
+            return Cmd::echo("Nothing added to the collection this session");
+        }
+        self.added_only = true;
+        self.cursor = 0;
+        self.refresh();
+        Cmd::echo(format!(
+            "Added this session: {} (:session! to start over)",
+            self.added.total(&self.cards).describe()
+        ))
+    }
+
+    /// `:session!`: starts the tally over.
+    pub fn reset_added(&mut self) -> Cmd {
+        self.added.clear();
+        self.added_only = false;
+        self.refresh();
+        Cmd::echo("Started a new session tally")
+    }
+
     /// Whether there's a deck to compare with.
     pub fn has_deck(&self) -> bool {
         self.deck.is_some()
@@ -262,6 +293,9 @@ impl Model {
         }
         if self.owned_only {
             c.push("owned".into());
+        }
+        if self.added_only {
+            c.push("added this session".into());
         }
         if !self.search.is_empty() {
             c.push(format!("/{}", self.search));
@@ -483,6 +517,7 @@ impl Model {
             .lock()
             .set_owned(&code, n)
             .map_err(|e| format!("Couldn't save the collection: {e:#}"))?;
+        self.added.record(&code, n - self.owned_count(&code));
         if n > 0 {
             self.owned.insert(code.clone(), n);
         } else {
@@ -628,6 +663,7 @@ impl Model {
             })
             .filter(|(_, c)| self.filter.picks(c))
             .filter(|(_, c)| !self.owned_only || self.owned_count(&c.public_code) > 0)
+            .filter(|(_, c)| !self.added_only || self.added.get(&c.public_code) != 0)
             .filter(|(_, c)| !self.deck_only || self.delta.get(&c.display_name).is_some())
             .filter(|(_, c)| {
                 // The deck's own printings of the cards it's short of.
@@ -699,7 +735,7 @@ impl Model {
         }
         winbar(frame, area, header, right, true);
 
-        let footer_h = u16::from(self.deck.is_some());
+        let footer_h = u16::from(self.deck.is_some() || !self.added.is_empty());
         let body = Rect {
             y: area.y + 1,
             height: area.height.saturating_sub(1 + footer_h),
@@ -756,13 +792,19 @@ impl Model {
             render_lines(frame, body, lines, theme::NORMAL);
         }
 
-        if let Some(deck) = &self.deck {
+        if footer_h > 0 {
             let foot = Rect {
                 y: area.y + area.height - 1,
                 height: 1,
                 ..area
             };
-            render_lines(frame, foot, vec![self.summary(deck)], theme::NORMAL);
+            let left = self
+                .deck
+                .as_ref()
+                .map(|d| self.summary(d))
+                .unwrap_or_default();
+            let line = split_line(left, self.session_spans(), w, theme::NORMAL);
+            render_lines(frame, foot, vec![line], theme::NORMAL);
         }
         if let Some(graph) = &self.graph {
             graph.render(frame, area);
@@ -804,8 +846,19 @@ impl Model {
         (cents, unpriced)
     }
 
+    /// "+9 copies, +$37.20 this session", if anything was added.
+    fn session_spans(&self) -> Vec<Span<'static>> {
+        if self.added.is_empty() {
+            return Vec::new();
+        }
+        vec![
+            Span::styled(self.added.total(&self.cards).describe(), theme::NUMBER),
+            Span::styled(" this session ", theme::LABEL),
+        ]
+    }
+
     /// "Vex, Gloomist needs 50 cards: own 42, 8 to get (5 cards) ≈ $12.40".
-    fn summary(&self, deck: &Deck) -> Line<'static> {
+    fn summary(&self, deck: &Deck) -> Vec<Span<'static>> {
         let needed = self.delta.needed();
         let short = self.delta.short();
         let mut spans = vec![
@@ -849,7 +902,7 @@ impl Model {
                 spans.push(Span::styled(" lists them", theme::COMMENT_STYLE));
             }
         }
-        Line::from(spans)
+        spans
     }
 
     fn row(&self, card: &Card, cols: &Cols, i: usize) -> Line<'static> {

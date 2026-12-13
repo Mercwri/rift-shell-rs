@@ -17,6 +17,7 @@ pub mod keys;
 mod library;
 pub mod msg;
 mod pricechart;
+mod session;
 mod syntax;
 mod text;
 mod theme;

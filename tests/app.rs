@@ -820,6 +820,45 @@ fn deck_preview_scrolls_to_the_sideboard() {
 }
 
 #[test]
+fn collection_tallies_what_this_session_added() {
+    let db = imported_db();
+    let mut d = Driver::new(&db);
+    d.key("$");
+    let s = d.show("nothing added yet");
+    assert!(!s.contains("this session"), "{s}");
+    d.ex("session");
+    assert!(d.cmdline().contains("Nothing added"), "{}", d.cmdline());
+
+    // 4 + 2 Calm Runes, then one taken off again: a net 5, no prices yet.
+    d.key("/").typed("Calm Rune").key("enter");
+    d.key("4").key("a").key("j").key("2").key("a").key("x");
+    let s = d.show("session tally");
+    assert!(s.contains("+5 copies this session"), "{s}");
+
+    // :session lists just those two printings.
+    d.ex("session");
+    assert!(
+        d.cmdline().contains("Added this session: +5 copies"),
+        "{}",
+        d.cmdline()
+    );
+    assert!(d.status().contains("added this session"), "{}", d.status());
+    let s = d.show("session list");
+    assert!(
+        s.contains("OGN-042/298") && s.contains("OGN-042a/298"),
+        "{s}"
+    );
+    assert!(!s.contains("RAD-R02"), "{s}");
+
+    // :session! starts over; the copies stay owned.
+    d.ex("session!");
+    assert!(d.cmdline().contains("new session tally"), "{}", d.cmdline());
+    let s = d.show("tally reset");
+    assert!(!s.contains("this session"), "{s}");
+    assert!(s.contains("5 copies · 1 cards"), "{s}");
+}
+
+#[test]
 fn collection_tracks_cards_and_what_a_deck_needs() {
     let db = imported_db();
     let mut d = Driver::new(&db);
