@@ -1148,6 +1148,8 @@ mod tests {
         pull(&a, &mut remote, false, Some(&backup)).unwrap();
         let restored = Store::open(&backup).unwrap();
         assert_eq!(restored.sync_data().unwrap().decks.len(), 1);
+        // Close both databases first: Windows won't delete open files.
+        drop((restored, a));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
