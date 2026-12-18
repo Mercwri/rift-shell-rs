@@ -1,0 +1,27 @@
+# Legend
+1 OGN-255/298 Ahri, Nine-Tailed Fox
+# Champion
+1 OGN-066/298 Ahri - Alluring
+# Main Deck
+2 OGN-066/298 Ahri - Alluring
+2 OGN-119/298 Ahri - Inquisitive
+2 OGN-256/298 Fox-Fire - Ahri
+3 OGN-043/298 Charm
+3 OGN-045/298 Defy
+3 OGN-044/298 Clockwork Keeper
+3 OGN-052/298 Stalwart Poro
+3 OGN-096/298 Watchful Sentry
+3 OGN-050/298 Rune Prison
+3 OGN-051/298 Solari Shieldbearer
+3 OGN-055/298 Wielder of Water
+3 OGN-084/298 Eager Apprentice
+2 OGN-065/298 Wizened Elder
+2 OGN-106/298 Sprite Mother
+2 OGN-086/298 Jeweled Colossus
+# Battlefields
+1 OGN-280/298 Grove of the God-Willow
+1 OGN-282/298 Monastery of Hirana
+1 OGN-293/298 The Grand Plaza
+# Runes
+6 OGN-042/298 Calm Rune
+6 OGN-089/298 Mind Rune

@@ -1,0 +1,31 @@
+# Legend
+1 OGN-251/298 Jinx, Loose Cannon
+# Champion
+1 OGN-030/298 Jinx - Demolitionist
+# Main Deck
+2 OGN-030/298 Jinx - Demolitionist
+2 OGN-202/298 Jinx - Rebel
+3 OGN-003/298 Chemtech Enforcer
+3 OGN-010/298 Legion Rearguard
+2 OGN-185/298 Traveling Merchant
+3 OGN-004/298 Cleave
+3 OGN-009/298 Hextech Ray
+3 OGN-006/298 Flame Chompers
+3 OGN-016/298 Dangerous Duo
+2 OGN-175/298 Shipyard Skulker
+3 OGN-012/298 Noxus Hopeful
+2 OGN-015/298 Captain Farron
+2 OGN-019/298 Raging Soul
+2 OGN-187/298 Whirlwind
+2 OGN-020/298 Scrapyard Champion
+2 OGN-001/298 Blazing Scorcher
+# Battlefields
+1 OGN-277/298 Back-Alley Bar
+1 OGN-298/298 Zaun Warrens
+1 OGN-279/298 Fortified Position
+# Runes
+6 OGN-007/298 Fury Rune
+6 OGN-166/298 Chaos Rune
+# Sideboard
+2 OGN-029/298 Falling Star
+2 OGN-033/298 Shakedown

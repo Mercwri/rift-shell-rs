@@ -58,6 +58,34 @@ git push origin v0.1.0
 The workflow then creates a GitHub release with the four archives attached and
 generated release notes. The macOS binaries aren't signed.
 
+## The README demo
+
+`assets/demo.gif` is recorded with [VHS](https://github.com/charmbracelet/vhs)
+from the script in `demo/demo.tape`:
+
+```sh
+brew install vhs gifsicle   # vhs brings ttyd and ffmpeg
+demo/record.sh
+```
+
+The tape is a quick reel of the core features: the library (search, card
+art, the filter picker), picking a deck, importing a decklist from the `i`
+menu, exporting it as a deck image, and its analysis with sample hands.
+
+`record.sh` builds the release binary, runs the tape and compresses the result
+into `assets/demo.gif`. The app runs with `HOME` set to `target/demo/home`, so
+each recording starts from an empty database and leaves your own decks alone.
+Off camera it imports the card data and two of the decks in `demo/decks/`; the
+third, `Jinx Aggro.txt`, is copied into `target/demo/work` (the app's working
+directory, where the exported image lands) to be imported on camera. The card
+art cache is kept between runs; when it's empty, `record.sh` records a
+throwaway take first to fill it, so the export finishes on cue. VHS's terminal
+has no kitty graphics, so the tape sets `RIFT_GRAPHICS=off` and the art is
+drawn in half-blocks.
+
+To change the demo, edit the visible part of the tape (after `Show`) and run
+`record.sh` again.
+
 ## Card data
 
 `data/cards.json` is a snapshot of [Riot's public card gallery](https://playriftbound.com/en-us/card-gallery/), fetched by rift-shell itself (`src/gallery.rs`). `rift-shell update-cards [file]` refreshes it into `data/cards.json` (or `file`); this is how the repository's snapshot is updated. In the app, `:updatecards` saves to the data directory instead.

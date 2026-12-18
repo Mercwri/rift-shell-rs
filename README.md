@@ -2,6 +2,8 @@
 
 A terminal deck builder for the Riftbound TCG, built with [ratatui](https://ratatui.rs).
 
+![rift-shell demo](assets/demo.gif)
+
 The interface follows Neovim conventions: a tabline, split windows with winbars, a global statusline, a `:` command line with Tab completion, Vim motions and counts, and treesitter-style highlighting of card text.
 
 - **Build decks** with the deck rules checked as you go, a sideboard, undo, and import/export as decklists, deck codes or PNG images.
