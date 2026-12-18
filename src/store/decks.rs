@@ -18,10 +18,12 @@ fn parse_time(s: &str) -> Option<DateTime<Utc>> {
 }
 
 impl Store {
-    /// Returns all saved decks ordered by most recently updated.
+    /// Returns all saved decks ordered by most recently updated. Times are
+    /// kept to the second, so decks saved in the same second fall back to
+    /// the newest-inserted first, keeping the order stable.
     pub fn list_decks(&self) -> Result<Vec<Deck>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {DECK_COLUMNS} FROM decks ORDER BY updated_at DESC"
+            "SELECT {DECK_COLUMNS} FROM decks ORDER BY updated_at DESC, rowid DESC"
         ))?;
         let mut decks = stmt
             .query_map([], scan_deck)

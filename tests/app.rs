@@ -323,18 +323,12 @@ fn full_workflow() {
     let s = d2.show("restored session");
     assert!(s.contains("Fury Rush"));
 
-    // Delete the clone, confirming with y.
-    d2.key("@");
-    let s = d2.screen();
-    let first_is_clone = s
-        .lines()
-        .find(|l| l.contains("Fury Rush"))
-        .unwrap()
-        .contains("(copy)");
-    if !first_is_clone {
-        d2.key("j");
+    // Delete the clone, confirming with y. Whichever deck was saved last is
+    // listed first, so let the prompt say which one the cursor is on.
+    d2.key("@").key("gg").key("x");
+    if !d2.cmdline().contains("(copy)") {
+        d2.key("n").key("j").key("x");
     }
-    d2.key("x");
     assert!(d2.cmdline().contains("Delete \"Fury Rush (copy)\"? [y/N]"));
     d2.key("y");
     let s = d2.show("after delete");
