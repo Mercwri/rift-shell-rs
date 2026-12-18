@@ -126,6 +126,7 @@ The format is [Piltover Archive's](https://www.npmjs.com/package/@piltoverarchiv
 | `src/gallery.rs` | Fetching the card data from Riot's card gallery |
 | `src/models/` | Cards, the card data snapshot and its corrections, the ban list, decks, deck codes, filters, the deck rules, the collection and storage boxes |
 | `src/store/` | SQLite store (`rusqlite`), embedded migrations, card data importer |
+| `src/mcp/` | `rift-shell mcp`: the MCP server (JSON-RPC over stdio) and its tools |
 | `src/sync.rs` | Syncing decks, the collection and boxes with Cloudflare D1 over its REST API |
 | `src/prices.rs`, `src/prices/` | Today's prices, and backfilling past ones from archives |
 | `src/stats.rs` | Energy curves by domain, power and runes by domain, opening-hand odds, sample hands |
@@ -148,3 +149,5 @@ The format is [Piltover Archive's](https://www.npmjs.com/package/@piltoverarchiv
 The UI is Elm-style: components handle keys and messages and return a `Cmd`, and background work (database queries, art downloads, exports, price and card updates) runs on worker threads that report back with a `Msg`.
 
 The TUI draws everything through ratatui, which drops control characters from text, so card text and deck names can't inject terminal escapes there. The shell commands in `src/main.rs` print with `println!`/`eprintln!` directly.
+
+The MCP server (`src/mcp/`) is a small hand-written JSON-RPC 2.0 loop over stdin and stdout, with no async runtime: it reads a message per line and answers it in turn, and `Server::handle` takes and returns `serde_json` values, so the tests drive it without a process. Its tools call the store and the same rules, stats, import and export code as the app; `add_cards` refuses a copy with the same check as the library's `a`. It opens the app's database, and both connections wait up to 5 seconds for the other's writes (`busy_timeout`). A failed tool call is a result with `isError` set, which the model can read and act on; only malformed requests and unknown tools are JSON-RPC errors.

@@ -178,7 +178,9 @@ usage: rift-shell                     open the deck builder
        rift-shell sync push [--force] copy the local decks to the database
        rift-shell sync pull [--force] copy the database's decks here
        rift-shell sync status         show what's connected and in sync
-       rift-shell sync logout         forget the database and the API token";
+       rift-shell sync logout         forget the database and the API token
+       rift-shell mcp                 serve the cards, decks and collection to
+                                      AI tools over MCP (stdio)";
 
 /// `rift-shell sync …`.
 fn sync_cli(args: &[&str]) -> ! {
@@ -340,6 +342,17 @@ fn sync_status() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `rift-shell mcp`: serves MCP on stdin and stdout until the client
+/// closes it.
+fn mcp() -> ! {
+    let result = Store::new().and_then(rift_shell::mcp::serve);
+    if let Err(e) = result {
+        eprintln!("mcp: {e:#}");
+        std::process::exit(1);
+    }
+    std::process::exit(0);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args
@@ -354,6 +367,7 @@ fn main() {
         ["update-prices"] => update_prices(),
         ["backfill-prices", rest @ ..] => backfill_prices(rest),
         ["sync", rest @ ..] => sync_cli(rest),
+        ["mcp"] => mcp(),
         ["-h" | "--help" | "help"] => {
             println!("{USAGE}");
             return;

@@ -9,6 +9,7 @@ collection. For working on rift-shell itself, see
 - [Deck rules](#deck-rules)
 - [Prices](#prices)
 - [Syncing with Cloudflare D1](#syncing-with-cloudflare-d1)
+- [Using rift-shell from AI tools (MCP)](#using-rift-shell-from-ai-tools-mcp)
 - [Keys](#keys)
 - [Commands](#commands)
 - [Decklists](#decklists)
@@ -139,6 +140,42 @@ Sync copies the whole set of decks, collection and boxes one way; it doesn't mer
 - A pull is refused if the local decks, collection or boxes have changed since the last sync (or there are any here that were never synced): push first.
 
 `--force` (or `:push!` / `:pull!`) overrides the check. A pull also backs up the whole local database to `rift-shell.pre-pull.db` in the data directory before replacing them; only the latest backup is kept. A push goes in a single D1 batch request, which D1 runs as one transaction. A database last pushed by a version of rift-shell that didn't sync the collection or boxes has none, so pulling from it empties the local ones; the check above stops that unless they're unchanged since the last sync.
+
+## Using rift-shell from AI tools (MCP)
+
+`rift-shell mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude and other AI tools that speak MCP can search the cards, build and analyse decks and keep the collection up to date, on the same database as the app. Ask, say, "build me a Fury/Chaos Jinx deck from the cards I own" or "what does my Vex deck still need?".
+
+The AI tool starts the server itself. Point it at the `rift-shell` program with the argument `mcp`:
+
+- **Claude Code**: `claude mcp add rift-shell -- /path/to/rift-shell mcp`
+- **Claude Desktop**, and most other tools: add it to the tool's MCP settings (for Claude Desktop, `claude_desktop_config.json`):
+
+  ```json
+  {
+    "mcpServers": {
+      "rift-shell": { "command": "/path/to/rift-shell", "args": ["mcp"] }
+    }
+  }
+  ```
+
+Load the card data first (`:importcards` in the app). The server offers these tools:
+
+| Tool | What it does |
+|------|--------------|
+| `search_cards` | Search by name, domain, type, rarity, set, champion, tag, energy/power/might, price, what a deck's legend allows, or what you own |
+| `get_card` | One card in full: stats, text, tags, ban status, price, copies owned and its other printings |
+| `list_decks` / `get_deck` | The decks, or one deck's cards by section and the rules it breaks |
+| `create_deck` / `import_deck` | Start an empty deck, or save one from a decklist or deck code |
+| `add_cards` / `remove_cards` | Change a deck's main part or sideboard; a copy that would break a rule isn't added, and the reply says why, as in the app |
+| `rename_deck` / `delete_deck` | Rename or delete a deck |
+| `export_deck` | A deck as a decklist or a deck code |
+| `analyze_deck` / `draw_hand` | Energy and power curves by domain, legality, opening-hand odds and value; a sample hand |
+| `get_collection` / `update_collection` | What you own, or what a deck still needs; set or change the copies owned |
+| `price_history` | A printing's recorded prices |
+
+Card text comes through with its icons spelled out: `[2]` is an energy cost, `[Fury]` a Fury rune, `[Any rune]` any rune, `[Might]` might and `[Exhaust]` exhausting the card.
+
+The app and the server can run at the same time. New and changed decks show in the Decks view (`@`) when you next open it. The app keeps the deck that's open in memory, though, and saves all of it when you change it or quit, which would undo the AI tool's changes to that deck: close it (`:close`) while the AI works on it, and reopen it from the Decks view afterwards.
 
 ## Keys
 

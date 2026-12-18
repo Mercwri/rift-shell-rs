@@ -2,8 +2,8 @@
 //! Decks are opened, created, renamed, cloned, deleted, imported and
 //! exported here; cards are added in the library.
 
-mod export;
-mod import;
+pub(crate) mod export;
+pub(crate) mod import;
 mod note;
 mod shareimage;
 

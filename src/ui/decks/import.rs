@@ -223,23 +223,26 @@ pub fn resolve(store: &Store, lines: Vec<Line>) -> Result<Deck> {
 /// Without a `name`, the deck is named after its legend. A deck without a
 /// chosen champion gets one from its champion units.
 fn import_text(store: SharedStore, name: Option<String>, text: Result<String>) -> Msg {
-    let result = (|| -> Result<String> {
-        let lines = deck_lines(&text?)?;
-        let mut store = store.lock();
-        let mut deck = resolve(&store, lines)?;
-        let cards = store.get_cards_by_code_map(&deck.unique_codes())?;
-        settle_champion(&mut deck, &cards);
-        settle_tokens(&mut deck, &cards);
-        deck.name = name.unwrap_or_else(|| {
-            legend(&deck, &cards).map_or_else(
-                || format!("Deck {:04}", rand::random_range(0..10000)),
-                |c| c.display_name.clone(),
-            )
-        });
-        store.save_deck(&mut deck).context("save")?;
-        Ok(deck.name)
-    })();
-    Msg::DeckImported(result.map_err(err_string))
+    let result = text.and_then(|text| import_deck(&mut store.lock(), name, &text));
+    Msg::DeckImported(result.map(|d| d.name).map_err(err_string))
+}
+
+/// Parses (or decodes), resolves and saves a decklist or deck code,
+/// returning the saved deck. See [`import_text`] for naming.
+pub fn import_deck(store: &mut Store, name: Option<String>, text: &str) -> Result<Deck> {
+    let lines = deck_lines(text)?;
+    let mut deck = resolve(store, lines)?;
+    let cards = store.get_cards_by_code_map(&deck.unique_codes())?;
+    settle_champion(&mut deck, &cards);
+    settle_tokens(&mut deck, &cards);
+    deck.name = name.unwrap_or_else(|| {
+        legend(&deck, &cards).map_or_else(
+            || format!("Deck {:04}", rand::random_range(0..10000)),
+            |c| c.display_name.clone(),
+        )
+    });
+    store.save_deck(&mut deck).context("save")?;
+    Ok(deck)
 }
 
 pub fn import_deck_cmd(store: SharedStore, path: String) -> Cmd {

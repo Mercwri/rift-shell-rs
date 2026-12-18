@@ -72,6 +72,9 @@ impl Store {
     fn from_connection(conn: Connection) -> Result<Self> {
         // The bundled SQLite enables foreign keys by default.
         conn.pragma_update(None, "foreign_keys", false)?;
+        // The app and `rift-shell mcp` may have the database open at once:
+        // wait for the other's write rather than failing.
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         let mut store = Self { conn };
         store.migrate().context("migrate")?;
         Ok(store)

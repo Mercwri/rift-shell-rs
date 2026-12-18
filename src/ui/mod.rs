@@ -9,7 +9,7 @@ mod cmdline;
 mod collection;
 pub mod commands;
 mod curve;
-mod decks;
+pub(crate) mod decks;
 mod deckview;
 mod domain_chart;
 mod help;
