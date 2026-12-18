@@ -717,6 +717,7 @@ impl Model {
         }
         if cols.deck {
             header.push(Span::raw(pad_left("Deck", DECK_W)));
+            header.push(Span::raw(pad_left("Side", SIDE_W)));
             header.push(Span::raw(pad_left("Short", SHORT_W)));
         }
         let mut right = vec![
@@ -857,7 +858,8 @@ impl Model {
         ]
     }
 
-    /// "Vex, Gloomist needs 50 cards: own 42, 8 to get (5 cards) ≈ $12.40".
+    /// "Vex, Gloomist needs 50 cards (42 + 8 sideboard): own 42, 8 to get
+    /// (5 cards) ≈ $12.40".
     fn summary(&self, deck: &Deck) -> Vec<Span<'static>> {
         let needed = self.delta.needed();
         let short = self.delta.short();
@@ -868,9 +870,20 @@ impl Model {
             ),
             Span::styled("needs ", theme::LABEL),
             Span::styled(needed.to_string(), theme::NUMBER),
-            Span::styled(" cards: own ", theme::LABEL),
-            Span::styled((needed - short).to_string(), theme::NUMBER),
+            Span::styled(" cards", theme::LABEL),
         ];
+        let side = self.delta.sideboard();
+        if side > 0 {
+            spans.push(Span::styled(" (", theme::LABEL));
+            spans.push(Span::styled((needed - side).to_string(), theme::NUMBER));
+            spans.push(Span::styled(" + ", theme::LABEL));
+            spans.push(Span::styled(side.to_string(), theme::NUMBER));
+            spans.push(Span::styled(" sideboard)", theme::LABEL));
+        }
+        spans.extend([
+            Span::styled(": own ", theme::LABEL),
+            Span::styled((needed - short).to_string(), theme::NUMBER),
+        ]);
         if short == 0 {
             spans.push(Span::styled("  ✓ all of them", theme::DIAG_OK));
         } else {
@@ -973,10 +986,17 @@ impl Model {
             // the deck's need for it.
             match self.delta.get(&card.display_name) {
                 Some(need) => {
-                    spans.push(Span::styled(
-                        pad_left(&need.needed.to_string(), DECK_W),
-                        theme::NUMBER,
-                    ));
+                    // The main deck's copies and the sideboard's apart;
+                    // the copies short cover both.
+                    let count = |n: i32, w: usize| {
+                        if n > 0 {
+                            Span::styled(pad_left(&n.to_string(), w), theme::NUMBER)
+                        } else {
+                            Span::styled(pad_left("·", w), theme::NON_TEXT)
+                        }
+                    };
+                    spans.push(count(need.main(), DECK_W));
+                    spans.push(count(need.sideboard, SIDE_W));
                     spans.push(if need.short() > 0 {
                         Span::styled(
                             pad_left(&format!("-{}", need.short()), SHORT_W),
@@ -987,7 +1007,7 @@ impl Model {
                     });
                 }
                 None => {
-                    spans.push(Span::raw(" ".repeat(DECK_W + SHORT_W)));
+                    spans.push(Span::raw(" ".repeat(DECK_W + SIDE_W + SHORT_W)));
                 }
             }
         }
@@ -1003,6 +1023,7 @@ const DOMAIN_W: usize = 4;
 const RARITY_W: usize = 2;
 const PRICE_W: usize = 10;
 const DECK_W: usize = 6;
+const SIDE_W: usize = 6;
 const SHORT_W: usize = 7;
 /// Widest the name column gets.
 const NAME_MAX: usize = 40;
@@ -1031,7 +1052,7 @@ impl Cols {
             + 1
             + DOMAIN_W
             + RARITY_W
-            + if deck { DECK_W + SHORT_W } else { 0 }
+            + if deck { DECK_W + SIDE_W + SHORT_W } else { 0 }
             + if price { PRICE_W } else { 0 };
         Cols {
             num,

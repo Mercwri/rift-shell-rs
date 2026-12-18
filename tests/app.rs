@@ -887,8 +887,11 @@ fn collection_tracks_cards_and_what_a_deck_needs() {
     // 12 runes and 10 sideboard) and the 6 runes, any printing, count.
     d.ex("import tests/fixtures/vex.txt").ex("e vex").key("$");
     let s = d.show("collection against the Vex deck");
-    assert!(s.contains("Deck") && s.contains("Short"), "{s}");
-    assert!(s.contains("vex needs 66 cards: own 6, 60 to get"), "{s}");
+    assert!(s.contains("Deck") && s.contains("Side") && s.contains("Short"), "{s}");
+    assert!(
+        s.contains("vex needs 66 cards (56 + 10 sideboard): own 6, 60 to get"),
+        "{s}"
+    );
     let calm = s.lines().find(|l| l.contains("OGN-042/298")).unwrap();
     assert!(calm.contains('✓'), "{calm}");
 

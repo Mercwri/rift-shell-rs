@@ -7,18 +7,27 @@
 
 use std::collections::HashMap;
 
-use super::Deck;
+use super::{Board, Deck};
 
 /// One card name a deck uses: copies needed, and copies owned of any
 /// printing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Need {
     pub name: String,
+    /// Copies the deck uses in all, sideboard included.
     pub needed: i32,
+    /// Of `needed`, the copies in the sideboard.
+    pub sideboard: i32,
     pub owned: i32,
 }
 
 impl Need {
+    /// Copies outside the sideboard: the chosen champion, the main deck
+    /// and the tokens.
+    pub fn main(&self) -> i32 {
+        self.needed - self.sideboard
+    }
+
     /// Copies still to get.
     pub fn short(&self) -> i32 {
         (self.needed - self.owned).max(0)
@@ -45,11 +54,20 @@ impl Delta {
         let mut needs: Vec<Need> = Vec::new();
         for slot in deck.slots().into_iter().filter(|s| s.quantity > 0) {
             let n = name(&slot.card_code);
+            let side = if slot.board == Board::Sideboard {
+                slot.quantity
+            } else {
+                0
+            };
             match needs.iter_mut().find(|need| need.name == n) {
-                Some(need) => need.needed += slot.quantity,
+                Some(need) => {
+                    need.needed += slot.quantity;
+                    need.sideboard += side;
+                }
                 None => needs.push(Need {
                     name: n,
                     needed: slot.quantity,
+                    sideboard: side,
                     owned: 0,
                 }),
             }
@@ -70,6 +88,11 @@ impl Delta {
     /// Cards the deck uses in total.
     pub fn needed(&self) -> i32 {
         self.needs.iter().map(|n| n.needed).sum()
+    }
+
+    /// Of those, the cards in the sideboard.
+    pub fn sideboard(&self) -> i32 {
+        self.needs.iter().map(|n| n.sideboard).sum()
     }
 
     /// Copies still to get, in total.
@@ -198,7 +221,7 @@ pub fn entry_matches<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{Board, DeckEntry};
+    use crate::models::DeckEntry;
 
     #[test]
     fn parses_quick_entries() {
@@ -259,7 +282,7 @@ mod tests {
                 DeckEntry::new("C", 2),
                 DeckEntry::new("U", 1),
             ],
-            sideboard: vec![DeckEntry::new("S", 2)],
+            sideboard: vec![DeckEntry::new("S", 2), DeckEntry::new("Ca", 1)],
             ..Default::default()
         };
         let names: HashMap<&str, &str> = [
@@ -281,17 +304,18 @@ mod tests {
 
         let row = |n: &str| {
             let need = delta.get(n).unwrap();
-            (need.needed, need.owned, need.short())
+            (need.main(), need.sideboard, need.owned, need.short())
         };
-        assert_eq!(row("Fury Rune"), (3, 3, 0));
-        assert_eq!(row("Jinx"), (3, 1, 2), "the chosen champion counts");
-        assert_eq!(row("Cleave"), (2, 0, 2), "so does the sideboard");
-        assert_eq!(row("U"), (1, 0, 1), "an unknown code stands for itself");
+        assert_eq!(row("Fury Rune"), (3, 0, 3, 0));
+        assert_eq!(row("Jinx"), (3, 1, 1, 3), "the chosen champion counts");
+        assert_eq!(row("Cleave"), (0, 2, 0, 2), "so does the sideboard");
+        assert_eq!(row("U"), (1, 0, 0, 1), "an unknown code stands for itself");
         assert!(delta.get("Other").is_none());
         let order: Vec<&str> = delta.needs.iter().map(|n| n.name.as_str()).collect();
         assert_eq!(order, ["Jinx", "Fury Rune", "U", "Cleave"]);
-        assert_eq!(delta.needed(), 9);
-        assert_eq!(delta.short(), 5);
+        assert_eq!(delta.needed(), 10);
+        assert_eq!(delta.sideboard(), 3);
+        assert_eq!(delta.short(), 6);
         assert_eq!(delta.short_names(), 3);
 
         let mut deck = deck;
