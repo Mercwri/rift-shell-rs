@@ -164,7 +164,7 @@ Load the card data first (`:importcards` in the app). The server offers these to
 |------|--------------|
 | `search_cards` | Search by name, domain, type, rarity, set, champion, tag, energy/power/might, price, what a deck's legend allows, or what you own |
 | `get_card` | One card in full: stats, text, tags, ban status, price, copies owned and its other printings |
-| `list_decks` / `get_deck` | The decks, or one deck's cards by section and the rules it breaks |
+| `list_decks` / `get_deck` | The decks with their value, or one deck's cards by section with prices and the rules it breaks |
 | `create_deck` / `import_deck` | Start an empty deck, or save one from a decklist or deck code |
 | `add_cards` / `remove_cards` | Change a deck's main part or sideboard; a copy that would break a rule isn't added, and the reply says why, as in the app |
 | `rename_deck` / `delete_deck` | Rename or delete a deck |

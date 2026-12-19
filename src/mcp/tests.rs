@@ -338,3 +338,37 @@ fn tracks_the_collection() {
         (json!(6), json!(3))
     );
 }
+
+#[test]
+fn values_decks_at_the_latest_prices() {
+    let mut s = server();
+    let d = vex(&mut s);
+    assert_eq!(d["value"], Value::Null, "no prices fetched yet");
+
+    // Every printing in the deck at $1, then at $2 the day after.
+    let codes: Vec<String> = s.store.list_decks().unwrap().remove(0).unique_codes();
+    let quotes = |cents| {
+        codes
+            .iter()
+            .map(|c| crate::prices::Quote {
+                card_code: c.clone(),
+                cents,
+                foil: false,
+                product_id: 1,
+            })
+            .collect::<Vec<_>>()
+    };
+    s.store.save_prices("2026-01-01", &quotes(100)).unwrap();
+    s.store.save_prices("2026-01-02", &quotes(200)).unwrap();
+
+    // 40 main + 1 legend + 12 runes + 3 battlefields + 10 sideboard.
+    let copies = 66.0;
+    let expected = json!({ "usd": 2.0 * copies, "change_usd": copies, "unpriced_copies": 0 });
+    let listed = call(&mut s, "list_decks", json!({})).unwrap();
+    assert_eq!(listed["decks"][0]["value"], expected);
+    let deck = call(&mut s, "get_deck", json!({ "deck": "Vex" })).unwrap();
+    assert_eq!(deck["value"], expected);
+    assert_eq!(deck["sections"][0]["cards"][0]["price_usd"], 2.0);
+    let a = call(&mut s, "analyze_deck", json!({ "deck": "Vex" })).unwrap();
+    assert_eq!(a["value"], expected);
+}

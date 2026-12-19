@@ -8,9 +8,9 @@ use serde_json::{Map, Value, json};
 use super::text::{plain, range, title};
 use crate::models::deckcode::{CodeDeck, encode};
 use crate::models::{
-    Board, Card, CardFilter, CardQuery, CardType, Deck, Delta, Domain, Rarity, SortField,
-    SortOrder, ValidationResult, Zone, chosen_champion, domain_identity, legend, settle_champion,
-    settle_tokens, validate_deck,
+    Board, Card, CardFilter, CardQuery, CardType, Deck, DeckValue, Delta, Domain, Rarity,
+    SortField, SortOrder, ValidationResult, Zone, chosen_champion, domain_identity, legend,
+    settle_champion, settle_tokens, validate_deck,
 };
 use crate::stats::{self, Segment};
 use crate::store::Store;
@@ -87,7 +87,7 @@ pub fn list() -> Vec<Value> {
         tool(
             "list_decks",
             "List decks",
-            "Every saved deck, most recently changed first, with its legend, domains, card counts and whether it's legal.",
+            "Every saved deck, most recently changed first, with its legend, domains, card counts, whether it's legal and its value in US dollars at the latest prices.",
             json!({}),
             &[],
             Hint::ReadOnly,
@@ -95,7 +95,7 @@ pub fn list() -> Vec<Value> {
         tool(
             "get_deck",
             "Get a deck",
-            "A deck's cards by section (legend, champion, main deck, battlefields, runes, sideboard, tokens), its counts, and every rule it breaks.",
+            "A deck's cards by section (legend, champion, main deck, battlefields, runes, sideboard, tokens), its counts, every rule it breaks, its total value in US dollars and each printing's price.",
             json!({ "deck": deck }),
             &["deck"],
             Hint::ReadOnly,
@@ -674,6 +674,7 @@ fn deck_header(deck: &Deck, cards: &HashMap<String, Card>) -> Map<String, Value>
     );
     v.insert("counts".into(), counts(deck, cards));
     v.insert("legal".into(), json!(validation.valid));
+    v.insert("value".into(), value_json(&deck.value(cards)));
     if let Some(t) = deck.updated_at {
         v.insert(
             "updated".into(),
@@ -681,6 +682,19 @@ fn deck_header(deck: &Deck, cards: &HashMap<String, Card>) -> Map<String, Value>
         );
     }
     v
+}
+
+/// What a deck is worth at the latest prices, sideboard included, and how
+/// that moved since the prices before. Null until prices are fetched.
+fn value_json(value: &DeckValue) -> Value {
+    if value.cents == 0 {
+        return Value::Null;
+    }
+    json!({
+        "usd": dollars(value.cents),
+        "change_usd": dollars(value.cents - value.previous_cents),
+        "unpriced_copies": value.unpriced,
+    })
 }
 
 fn list_decks(store: &Store) -> Result<Value> {
@@ -936,16 +950,7 @@ fn analyze_deck(store: &Store, a: &Args) -> Result<Value> {
             "chance_exactly": odds.exactly.iter().copied().map(round).collect::<Vec<_>>(),
         }),
     );
-    if value.cents > 0 {
-        v.insert(
-            "value".into(),
-            json!({
-                "usd": dollars(value.cents),
-                "change_usd": dollars(value.cents - value.previous_cents),
-                "unpriced_copies": value.unpriced,
-            }),
-        );
-    }
+    v.insert("value".into(), value_json(&value));
     Ok(Value::Object(v))
 }
 
