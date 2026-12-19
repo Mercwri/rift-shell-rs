@@ -42,8 +42,8 @@ pub fn list() -> Vec<Value> {
     let quantity = json!({ "type": "integer", "minimum": 1, "maximum": 12, "default": 1 });
     let stat = |what: &str| {
         json!({
-            "type": ["string", "integer"],
-            "description": format!("{what}: a number, or a range like \"2-4\", \"5+\" or \"-3\" (3 or less)"),
+            "type": ["string", "integer", "object"],
+            "description": format!("{what}: a number (exactly), or a range: \"2-4\", \">=5\" (5 or more), \"<=3\" (3 or less), or {{\"min\": 2, \"max\": 4}}"),
         })
     };
     let names =

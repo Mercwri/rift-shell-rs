@@ -57,30 +57,64 @@ pub fn title(s: &str) -> String {
     }
 }
 
-/// A stat bound: `3`, `2-4`, `5+` or `-3` (3 or less), as given to the
-/// app's `:energy`. A JSON number means exactly that.
+/// A stat bound, as given to the app's `:energy`: `3` (exactly), `2-4`,
+/// `5+` or `>=5`, `-3` or `<=3` (3 or less; `<3`/`>5` are strict), `2..4`,
+/// or `{"min": 2, "max": 4}`. Stats are never negative, so a negative
+/// number, which a model easily sends for "-3", also means "or less".
 pub fn range(v: &serde_json::Value) -> Result<(Option<i32>, Option<i32>), String> {
+    const HELP: &str =
+        "a range is a number, text like \"2-4\", \"5+\" or \"<=3\", or {\"min\", \"max\"}";
     if let Some(n) = v.as_i64() {
         let n = n as i32;
-        return Ok((Some(n), Some(n)));
+        return Ok(if n < 0 {
+            (None, Some(-n))
+        } else {
+            (Some(n), Some(n))
+        });
     }
-    let s = v
-        .as_str()
-        .ok_or("a range is a number or text like \"2-4\", \"5+\" or \"-3\"")?
-        .trim();
-    let num = |t: &str| {
-        t.trim()
-            .parse::<i32>()
-            .map_err(|_| format!("\"{s}\" isn't a range like \"2-4\", \"5+\" or \"-3\""))
-    };
-    if let Some(lo) = s.strip_suffix('+') {
-        return Ok((Some(num(lo)?), None));
+    if let Some(o) = v.as_object() {
+        let side = |k: &str| match o.get(k) {
+            None | Some(serde_json::Value::Null) => Ok(None),
+            Some(x) => x
+                .as_i64()
+                .map(|n| Some(n as i32))
+                .ok_or(format!("{k} must be a number")),
+        };
+        if o.keys().any(|k| k != "min" && k != "max") {
+            return Err(HELP.into());
+        }
+        return Ok((side("min")?, side("max")?));
     }
-    if let Some(hi) = s.strip_prefix('-') {
-        return Ok((None, Some(num(hi)?)));
+    let s = v.as_str().ok_or(HELP)?.trim();
+    let bad = || format!("\"{s}\" isn't a range: {HELP}");
+    let num = |t: &str| t.trim().parse::<i32>().map_err(|_| bad());
+    for (op, lo, hi) in [
+        ("<=", None, Some(0)),
+        (">=", Some(0), None),
+        ("<", None, Some(-1)),
+        (">", Some(1), None),
+    ] {
+        if let Some(t) = s.strip_prefix(op) {
+            let n = num(t)?;
+            return Ok((lo.map(|d| n + d), hi.map(|d| n + d)));
+        }
     }
-    if let Some((lo, hi)) = s.split_once('-') {
-        return Ok((Some(num(lo)?), Some(num(hi)?)));
+    if let Some(t) = s.strip_suffix('+') {
+        return Ok((Some(num(t)?), None));
+    }
+    if let Some(t) = s.strip_prefix('-') {
+        return Ok((None, Some(num(t)?)));
+    }
+    if let Some((lo, hi)) = s.split_once("..").or_else(|| s.split_once('-')) {
+        let (lo, hi) = (lo.trim_end_matches('='), hi.trim_start_matches('='));
+        let side = |t: &str| {
+            if t.trim().is_empty() {
+                Ok(None)
+            } else {
+                num(t).map(Some)
+            }
+        };
+        return Ok((side(lo)?, side(hi)?));
     }
     let n = num(s)?;
     Ok((Some(n), Some(n)))
@@ -108,6 +142,20 @@ mod tests {
         assert_eq!(range(&json!("2-4")), Ok((Some(2), Some(4))));
         assert_eq!(range(&json!("5+")), Ok((Some(5), None)));
         assert_eq!(range(&json!("-3")), Ok((None, Some(3))));
+        // What models actually send.
+        assert_eq!(range(&json!(-2)), Ok((None, Some(2))));
+        assert_eq!(range(&json!("<=2")), Ok((None, Some(2))));
+        assert_eq!(range(&json!("<2")), Ok((None, Some(1))));
+        assert_eq!(range(&json!(">=5")), Ok((Some(5), None)));
+        assert_eq!(range(&json!(">5")), Ok((Some(6), None)));
+        assert_eq!(range(&json!("2..4")), Ok((Some(2), Some(4))));
+        assert_eq!(range(&json!("2..")), Ok((Some(2), None)));
+        assert_eq!(range(&json!({ "max": 2 })), Ok((None, Some(2))));
+        assert_eq!(
+            range(&json!({ "min": 1, "max": 3 })),
+            Ok((Some(1), Some(3)))
+        );
+        assert!(range(&json!({ "low": 1 })).is_err());
         assert!(range(&json!("lots")).is_err());
     }
 }
