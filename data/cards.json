@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "locale": "en_US",
-  "fetched_at": "2026-12-04T20:02:37.756Z",
+  "fetched_at": "2026-12-20T06:57:46.734Z",
   "source": {
     "name": "Riot public card gallery",
     "page": "https://playriftbound.com/en-us/card-gallery/",
@@ -10,6 +10,12 @@
   },
   "total": 1408,
   "sets": [
+    {
+      "id": "LGC",
+      "name": "Legacy",
+      "collector_number_max": 239,
+      "known_printings": 0
+    },
     {
       "id": "OGN",
       "name": "Origins",
@@ -440,9 +446,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/09da06c69d07d4e72dde703737ef167472c715af-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/ad4076f432f42212ac0f739cfaa20a2d56bb918d-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Rune: Fury Rune.",
         "artists": [
           "Fairfoul"
@@ -1504,7 +1510,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/df878ecc25160bb7e53b254a609ec243e133e8f1-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/a0b20c3898e2e0e357a4a70ee47ec951adfc3ce0-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Darius, Trifarian. When you play your second card in a turn, give me +2 [S] this turn and ready me.",
@@ -1591,8 +1597,8 @@
         "might_bonus": null
       },
       "text": {
-        "plain": "Deal 3 to a unit.\nDeal 3 to a unit.",
-        "rich": "<p>Deal 3 to a unit.<br />Deal 3 to a unit.</p>"
+        "plain": "Do  this 2 times: Deal 3 to a unit. (You can choose different units).",
+        "rich": "<p>Do  this 2 times: Deal 3 to a unit. (You can choose different units).</p>"
       },
       "effect": {
         "plain": "",
@@ -1608,7 +1614,7 @@
         "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/9cf2d2e59e1bf839cdf5c2a77e95f5d1e871788f-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
-        "alt": "Riftbound Spell: Falling Star. Deal 3 to a unit.\nDeal 3 to a unit.",
+        "alt": "Riftbound Spell: Falling Star. Do  this 2 times: Deal 3 to a unit. (You can choose different units).",
         "artists": [
           "Kudos Productions"
         ]
@@ -1709,7 +1715,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/60ff1aec7ecb1b11ff89fdb620c6182897a8b402-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/15834f1d0179e8f00a4555aaa02e371a55844604-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Jinx, Demolitionist. [Accelerate] (You may pay [1][C] as an additional cost to have me enter ready.)\n[Assault 2] (+2 [S] while I'm an attacker.)\nWhen you play me, discard 2.",
@@ -2222,7 +2228,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/ad69bde670ce218adee1d2a618a7295d2fb7bd4c-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/1afde9afb47444a2bb455965f0f1b40ad2650cf6-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Kai'Sa, Survivor. [Accelerate] (You may pay [1][C] as an additional cost to have me enter ready.)\nWhen I conquer, draw 1.",
@@ -2375,7 +2381,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/744d1b950ae7ef1e6e5b244538a6afb9802e5e3d-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/bddcfd0d2897f615555ca6bcf597fb057743545c-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Volibear, Furious. [Deflect 2] (Opponents must pay [A][A] to choose me with a spell or ability.)\nWhen I attack, deal 5 damage split among any number of enemy units here.",
@@ -2473,9 +2479,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/88187b586b9b3cc2f48fd20c806dd5fc5e1bfc71-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/5f47f606b0a9570f1d8d5688126b716b1382cdf9-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Rune: Calm Rune.",
         "artists": [
           "Zhongqi Li"
@@ -3727,7 +3733,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/933f5d58cc0e27d017982306b9ae0f581c9c8d27-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/018ef85ca20f19dcf9bedd9cec995b8f96654650-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Ahri, Alluring. When I hold, you score 1 point.",
@@ -4290,7 +4296,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/3f2cff3ff3b146c8bfe11594e37e9d8109884273-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/90d75d15da665dc96db000876c42e10221189c9b-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Yasuo, Remorseful. When I attack, deal damage equal to my Might to an enemy unit here.",
@@ -4443,7 +4449,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/d34a98faacd3f7d32afd6fad99c806f202aa9dad-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/62b2dbd9df23815b609ecb6ebd82b89a61552561-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Lee Sin, Ascetic. [Shield] (+1 [S] while I'm a defender.)\n[T]: Buff me. (I get a +1 [S] buff.)\nI can have any number of buffs.",
@@ -4547,7 +4553,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/451caa433b1fbe8e9d2b86548b82c3c5f2bac620-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/4207494e77bfa61bdb9b1dd37b54d6401cd91826-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Leona, Zealot. If an opponent's score is within 3 points of the Victory Score, I enter ready.\nStunned enemy units here have -8 [S], to a minimum of 1 [S].",
@@ -5099,9 +5105,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/ecf8c8632c728520b51cd4bc79036677e96ebdfd-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/c819ce0d1bd5f7619b686dccea5df23abb6e5b95-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Rune: Mind Rune.",
         "artists": [
           "Fairfoul"
@@ -6309,7 +6315,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/2c8c9619d4afd081de548b511000f7c4b849ec1e-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/e1868d991c27741ba802d19597e8e8a60cad54bf-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Kai'Sa, Evolutionary. [Ganking] (I can move from battlefield to battlefield.)\nWhen I conquer, you may play a spell from your trash with Energy cost less than your points without paying its Energy cost. Then recycle it. (You must still pay its Power cost.)",
@@ -6614,7 +6620,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/12dfa6b38edc9b23f216c0a1828474f7506d49c0-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/76fe9587af5c6b07513294f171acb02a729424d1-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Viktor, Innovator. When you play a card on an opponent's turn, play a 1 [S] Recruit unit token in your base.",
@@ -6770,7 +6776,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/7adc5aa8dba66bf918b8140699cb3a74f7b0efb5-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/fdee4dc133661bd28a7ee8b9d5a2dda647e72a86-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Ahri, Inquisitive. When I attack or defend, give an enemy unit here -2 [S] this turn, to a minimum of 1 [S].",
@@ -6925,7 +6931,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/0709ab02b75d9acc8f3c4037ec3a4140323150d8-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/e01afd8b5d5fd468264c2152c080eb4d1625e2aa-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Teemo, Strategist. [Hidden] (Hide now for [A] to react with later for [0].)\nWhen I defend or I'm played from [Hidden], reveal the top 5 cards of your Main Deck. Deal 1 to an enemy unit here for each card with [Hidden], then recycle them.",
@@ -7221,9 +7227,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/011081f82cab36f8ec0d6874492512fd7859f59e-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/67369703383e87aa05be48537ab4c3bf9b718b31-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Rune: Body Rune.",
         "artists": [
           "Fairfoul"
@@ -8537,7 +8543,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/68d9364d3138e06a25724a0aaae0b7226472cd68-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/58cb8ce0d8507f81ce69643f81c8fe306e7027d9-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Lee Sin, Centered. [Accelerate] (You may pay [1][C] as an additional cost to have me enter ready.)\nOther buffed friendly units at my battlefield have +2 [S].",
@@ -8941,7 +8947,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/faceb90b6a46e79eadba43871b8cffe1ec5037a7-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/b6f34f716e8344b6efce064e70836db43174d134-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Volibear, Imposing. [Shield 3] (+3 [S] while I'm a defender.)\n[Tank] (I must be assigned combat damage first.)\nWhen an opponent moves to a battlefield other than mine, draw 1. (Bases are not battlefields.)",
@@ -9200,7 +9206,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/6a7a0dfa952259993fa0d8998a820585ff4f81c6-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/59e6958678f7564717c249149bd3ce2e2677346b-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Miss Fortune, Captain. [Accelerate] (You may pay [1][C] as an additional cost to have me enter ready.)\n[Ganking] (I can move from battlefield to battlefield.)\nThe first time I move each turn, you may ready something else that's exhausted.",
@@ -9353,7 +9359,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/26e65c15e8a1ce1a9cd60d96345c7916e67e00ac-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/7f408b7e4b9f4c0b2077e7e3c4b79cf000d39729-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Sett, Brawler. When I'm played and when I conquer, buff me. (If I don't have a buff, I get a +1 [S] buff.)\nSpend my buff: Give me +4 [S] this turn.",
@@ -9503,9 +9509,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/fbcde2f71fcc06fb8afc83855e24447a393f8943-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/017c29ed6d9ee9f6b108bb6d65cefa3b6eb9e2c7-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Rune: Chaos Rune.",
         "artists": [
           "Fairfoul"
@@ -9603,7 +9609,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/2e7c7ad72889878e2dd5932d203814b185e74a87-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/2c3d543ab6c3809f45f3e410d59d376b4bee6de7-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Spell: Fight or Flight. [Hidden] (Hide now for [A] to react with later for [0].)\n[Action] (Play on your turn or in showdowns.)\nMove a unit from a battlefield to its base.",
@@ -10301,9 +10307,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/0c059786e89a2443221b7c0b8ca39779dcc9c755-744x1038.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/198088dda16a95186a597433c3a62e8d982e666c-744x1039.png?accountingTag=RB",
         "width": 744,
-        "height": 1038,
+        "height": 1039,
         "alt": "Riftbound Gear: Scrapheap. When this is played, discarded, or killed, draw 1.",
         "artists": [
           "Kudos Productions"
@@ -10913,7 +10919,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8fde2eeb516af55b24467569aa982037f5b67b89-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/d59acaa72a43446ab71b55e77be11c6a25f2c70b-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Miss Fortune, Buccaneer. You may play me to an open battlefield. \nFriendly units may be played to open battlefields.",
@@ -11174,7 +11180,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/404a8aa0061b58611bd913b58dd01d99fdb8087d-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/d627a50f92239ae79d1d69dd3632ce24984b5d7f-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Teemo, Scout. [Hidden] (Hide now for [A] to react with later for [0].)\nWhen you play me, give me +3 [S] this turn.",
@@ -11479,7 +11485,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/da4c4f96081b4c0e151dba74a0ef6eae338478f0-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/abc74c66790343cc23e6b9d3e036e84847a0cd0a-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Jinx, Rebel. When you discard one or more cards, ready me and give me +1 [S] this turn.",
@@ -12177,9 +12183,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/0e4904221c3bbbfcfde1734bc414dbe97c67e295-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/597309b387c2dae1711114f57615da000afa9e12-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Rune: Order Rune.",
         "artists": [
           "Fairfoul"
@@ -13451,7 +13457,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/1ed0250f1d3bbbbde49b3ce1fc2e744e4da64baa-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/d875ba2f24cb181949a8e7d67403562121ed2f59-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Leona, Determined. [Shield] (+1 [S] while I'm a defender.)\nWhen I attack, stun an enemy unit here. (It doesn't deal combat damage this turn.)",
@@ -13813,7 +13819,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/76a697f29d4fc3cd9a5e9a0ce79f229d26bc0c90-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/901b198f0f684b550120150516525e87c31c819f-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Darius, Executioner. [Legion] — When you play me, ready me. (Get the effect if you've played another card this turn)\nOther friendly units have +1 [S] here.",
@@ -14015,7 +14021,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/19b66f8eccd6d6e9d41048f73e44660f1cf77068-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/9e8fa6a391cc97854d705a98a39f8fe503327cff-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Viktor, Leader. When another non-Recruit unit you control dies, play a 1 [S] Recruit unit token into your base.",
@@ -14103,8 +14109,8 @@
         "might_bonus": null
       },
       "text": {
-        "plain": "Deal 2 to a unit.\nDeal 2 to a unit.\nDeal 2 to a unit.\nDeal 2 to a unit.\nDeal 2 to a unit.\nDeal 2 to a unit.",
-        "rich": "<p>Deal 2 to a unit.<br />Deal 2 to a unit.<br />Deal 2 to a unit.<br />Deal 2 to a unit.<br />Deal 2 to a unit.<br />Deal 2 to a unit.</p>"
+        "plain": "Do this 6 times: Deal 2 to a unit. (You can choose different units).",
+        "rich": "<p>Do this 6 times: Deal 2 to a unit. (You can choose different units).</p>"
       },
       "effect": {
         "plain": "",
@@ -14122,7 +14128,7 @@
         "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8df37f633d3da734f3f2d85808a7cb9eadec1b04-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
-        "alt": "Riftbound Spell: Icathian Rain. Deal 2 to a unit.\nDeal 2 to a unit.\nDeal 2 to a unit.\nDeal 2 to a unit.\nDeal 2 to a unit.\nDeal 2 to a unit.",
+        "alt": "Riftbound Spell: Icathian Rain. Do this 6 times: Deal 2 to a unit. (You can choose different units).",
         "artists": [
           "Kudos Productions"
         ]
@@ -15810,7 +15816,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/3e37a8cafd836680f82c31894de7f84818ebd952-1038x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/2f29ea42fb3e1c8ce05d2e82f2a2fe0d45851953-1038x744.png?accountingTag=RB",
         "width": 1038,
         "height": 744,
         "alt": "Riftbound Battlefield: Hallowed Tomb. When you hold here, you may return your Chosen Champion from your trash to your Champion Zone if it is empty.",
@@ -15957,7 +15963,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/0ef4890cdc3145616fcf41290a13c63b1afe4e0d-1038x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/649437d1dec8abcaae4fbbef64f06b8b679a8c2f-1038x744.png?accountingTag=RB",
         "width": 1038,
         "height": 744,
         "alt": "Riftbound Battlefield: Obelisk of Power. At the start of each player's first Beginning Phase, that player channels 1 rune.",
@@ -16006,7 +16012,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/7d99fe84c9b815463198b5dbad694759940cac12-1038x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/364af10bac81e6ffb8658b0dc0db551608d207ce-1038x744.png?accountingTag=RB",
         "width": 1038,
         "height": 744,
         "alt": "Riftbound Battlefield: Reaver's Row. When you defend here, you may move a friendly unit here to base.",
@@ -16349,8 +16355,8 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/f382c2c2442959f2a8905de2be7d202458918a04-1040x744.png?accountingTag=RB",
-        "width": 1040,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/82a30070a1461db889539b4b4b3c678990e19b6c-1038x744.png?accountingTag=RB",
+        "width": 1038,
         "height": 744,
         "alt": "Riftbound Battlefield: The Dreaming Tree. When a player chooses a friendly unit here with a spell for the first time each turn, they draw 1.",
         "artists": [
@@ -16695,9 +16701,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/ae8e68af43400f61f7391c0a6ee339fd718a7540-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/7f1a3d58b29fbe64e6749cb434b27f1683af44c9-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Daughter of the Void. [T]: [Reaction] — [Add] [C]. Use only to play spells. (Abilities that add resources can't be reacted to.)",
         "artists": [
           "Jason Chan"
@@ -16747,9 +16753,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/57e13462b8fea9a5cfa1b424d3ad3005f37b00ad-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/494da571f68be9a5c3252d29942be3b65fdf347a-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Daughter of the Void. [T]: [Reaction] — [Add] [C]. Use only to play spells. (Abilities that add resources can't be reacted to.)",
         "artists": [
           "Jason Chan"
@@ -16799,9 +16805,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/d5a629ce373a6add09bfacc4b584e509c6332334-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8375b4e6a06cb631411f2483b8f327a5c399531e-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Relentless Storm. When you play a [Mighty] unit, you may exhaust me to channel 1 rune exhausted. (A unit is Mighty while it has 5+ [S].)",
         "artists": [
           "Alex Flores"
@@ -16851,9 +16857,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/34aa11c88735be28266dbc61486a557454fd6b4c-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/ebc087beeeee8ad97900df6cea9588faca20e704-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Relentless Storm. When you play a [Mighty] unit, you may exhaust me to channel 1 rune exhausted. (A unit is Mighty while it has 5+ [S].)",
         "artists": [
           "Alex Flores"
@@ -16903,9 +16909,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/30bed82f66ce9e4eae260d029d92c9d8cb1588ab-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/f59922f26e859d4d55665cdea31dc4486a51f8f9-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Loose Cannon. At start of your Beginning Phase, draw 1 if you have one or fewer cards in your hand.",
         "artists": [
           "Sean Yang"
@@ -16955,9 +16961,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8a7dbbed04133926e58843f1d586f51178ef2ebd-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/f5ba26dbbdf7e6566da6105705961faa4281b229-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Loose Cannon. At start of your Beginning Phase, draw 1 if you have one or fewer cards in your hand.",
         "artists": [
           "Sean Yang"
@@ -17059,9 +17065,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/37d43efe09ccfe5d72ce37fdc27599bd5ef736af-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/25eb3dc5314d820709c7e387ff39157a7ce5786e-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Hand of Noxus. [T]: [Reaction], [Legion] — [Add] [1]. (Abilities that add resources can't be reacted to. Get the effect if you've played a card this turn.)",
         "artists": [
           "Peter Kim"
@@ -17111,9 +17117,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/e5fe571a8f09c0a9e76345ec32b446480f54617c-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/d86f84496bd22127c2a27cafed1cdd43a33e426a-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Nine-Tailed Fox. When an enemy unit attacks a battlefield you control, give it -1 [S] this turn, to a minimum of 1 [S].",
         "artists": [
           "Airi Pan"
@@ -17163,9 +17169,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/dc89c6a2415debd5bf504ed46843f5dcc1d9b815-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/61adbb176d1411897ce7da2dffa59cff83d7b724-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Nine-Tailed Fox. When an enemy unit attacks a battlefield you control, give it -1 [S] this turn, to a minimum of 1 [S].",
         "artists": [
           "Airi Pan"
@@ -17215,9 +17221,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/b4dfd543b1cfcdefba4568fe78146e0d6e46add7-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8f4aece187415c84b23481fde374e8f62bee9d5a-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Blind Monk. [1], [T]: Buff a friendly unit. (If it doesn't have a buff, it gets a +1 [S] buff.)",
         "artists": [
           "Loiza Chen"
@@ -17267,9 +17273,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/fb6316c39ad2a00d65f4b6cc823cbdd61cadda3b-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/9be93da2451deace7b088bc8602111b52f07dec1-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Blind Monk. [1], [T]: Buff a friendly unit. (If it doesn't have a buff, it gets a +1 [S] buff.)",
         "artists": [
           "Loiza Chen"
@@ -17319,9 +17325,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/6a06599a299b15175984c1e38d27a3be21258fbe-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/9f4a6e3376aa46927c9b5f3542897f64813f87ef-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Unforgiven. [2], [T]: Move a friendly unit to or from its base.",
         "artists": [
           "Quy Ho"
@@ -17371,9 +17377,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/2c804ec513085702763a9145fac93a8adb6c4783-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/67ad0177cc581dab6b26b31bcebbb977182db4e2-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Unforgiven. [2], [T]: Move a friendly unit to or from its base.",
         "artists": [
           "Quy Ho"
@@ -17475,9 +17481,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/496d173b74d036a9e28ca1b4383551be0148f13d-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/24bd133b939a66bdcea5dd086eb9fb044cc217d0-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Radiant Dawn. When you stun one or more enemy units, buff a friendly unit. (If it doesn't have a buff, it gets a +1 [S] buff.)",
         "artists": [
           "Su Ke"
@@ -17527,9 +17533,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/4fd9e82cbd96010e2556430970d433022b541a51-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/f19125ee6e636db4430c632315241d17cdb9d232-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Swift Scout. You may pay [1] to hide a card with [Hidden] instead of [C].\n[1], [T]: Put a Teemo unit you own into your hand from your Champion Zone or the board.",
         "artists": [
           "Jordan Yoon"
@@ -17579,9 +17585,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/e2fbf10efaddbabe9241bd2c7b4d059accd1d5a7-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/6920e5ffbb1b9d83cd9c5654a41a15bcd71080d7-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Swift Scout. You may pay [1] to hide a card with [Hidden] instead of [C].\n[1], [T]: Put a Teemo unit you own into your hand from your Champion Zone or the board.",
         "artists": [
           "Jordan Yoon"
@@ -17683,9 +17689,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/a39902058db800a4318f3333dddb8a62a8751d7c-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/815ad66fd8dcd1e7d8a3055adda2f15ac1de46b6-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Herald of the Arcane. [1], [T]: Play a 1 [S] Recruit unit token.",
         "artists": [
           "Rudy Siswanto"
@@ -17735,9 +17741,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/37153cce7f58b2fceb28ea9ff91deb0411f849e2-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/2079fc05334384c1263864cc4143220dd6caa3e6-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Bounty Hunter. [T]: Give a unit [Ganking] this turn. (It can move from battlefield to battlefield.)",
         "artists": [
           "Mindy Kang"
@@ -17787,9 +17793,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/f4b7f334f442d30ccea4743c641760c5533804b4-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/176dcf6b64da2d9cf368726bab6c5d69bf417c5f-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: Bounty Hunter. [T]: Give a unit [Ganking] this turn. (It can move from battlefield to battlefield.)",
         "artists": [
           "Mindy Kang"
@@ -17891,9 +17897,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/af042a5ee9ca9cca47b6f9736b33aaa599353516-1488x2078.png?accountingTag=RB",
-        "width": 1488,
-        "height": 2078,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/eb76a0e355544b73420ce5b24af5bc736fffe25c-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Legend: The Boss. When a buffed unit you control would die, you may pay [C] and exhaust me to spend its buff and recall it exhausted instead. (Send it to base. This isn't a move.)\nWhen you conquer, ready me.",
         "artists": [
           "Gem Lim"
@@ -19149,7 +19155,7 @@
       "supertype": null,
       "rarity": "Common",
       "domains": [
-        "Chaos"
+        "Fury"
       ],
       "attributes": {
         "energy": 2,
@@ -19298,7 +19304,7 @@
       "supertype": null,
       "rarity": "Common",
       "domains": [
-        "Chaos"
+        "Fury"
       ],
       "attributes": {
         "energy": 3,
@@ -19686,7 +19692,7 @@
       "supertype": null,
       "rarity": "Uncommon",
       "domains": [
-        "Chaos"
+        "Fury"
       ],
       "attributes": {
         "energy": 1,
@@ -19695,8 +19701,8 @@
         "might_bonus": null
       },
       "text": {
-        "plain": "When you play this or when this leaves the board, banish the top card of your Main Deck. Until your next Ending Phase, you may play that card. (You still pay its costs.)\n:rb_energy_2::rb_rune_chaos:, :rb_exhaust:: Kill this.",
-        "rich": "<p>When you play this or when this leaves the board, banish the top card of your Main Deck. Until your next Ending Phase, you may play that card. (You still pay its costs.)<br />:rb_energy_2::rb_rune_chaos:, :rb_exhaust:: Kill this.</p>"
+        "plain": "When you play this or when this leaves the board, banish the top card of your Main Deck. Until your next Ending Phase, you may play that card. (You still pay its costs.)\n:rb_energy_2::rb_rune_fury:, :rb_exhaust:: Kill this.",
+        "rich": "<p>When you play this or when this leaves the board, banish the top card of your Main Deck. Until your next Ending Phase, you may play that card. (You still pay its costs.)<br />:rb_energy_2::rb_rune_fury:, :rb_exhaust:: Kill this.</p>"
       },
       "effect": {
         "plain": "",
@@ -19885,7 +19891,7 @@
       "supertype": null,
       "rarity": "Rare",
       "domains": [
-        "Mind"
+        "Fury"
       ],
       "attributes": {
         "energy": 4,
@@ -19934,7 +19940,7 @@
       "supertype": null,
       "rarity": "Rare",
       "domains": [
-        "Chaos"
+        "Fury"
       ],
       "attributes": {
         "energy": 4,
@@ -20434,7 +20440,7 @@
       "supertype": null,
       "rarity": "Common",
       "domains": [
-        "Chaos"
+        "Calm"
       ],
       "attributes": {
         "energy": 2,
@@ -22808,7 +22814,7 @@
       "supertype": null,
       "rarity": "Epic",
       "domains": [
-        "Fury"
+        "Mind"
       ],
       "attributes": {
         "energy": 8,
@@ -23155,7 +23161,7 @@
       "supertype": null,
       "rarity": "Common",
       "domains": [
-        "Calm"
+        "Body"
       ],
       "attributes": {
         "energy": 1,
@@ -23547,7 +23553,7 @@
       "supertype": null,
       "rarity": "Uncommon",
       "domains": [
-        "Fury"
+        "Body"
       ],
       "attributes": {
         "energy": 6,
@@ -24299,7 +24305,7 @@
       "supertype": null,
       "rarity": "Common",
       "domains": [
-        "Fury"
+        "Chaos"
       ],
       "attributes": {
         "energy": 4,
@@ -24740,7 +24746,7 @@
       "supertype": null,
       "rarity": "Uncommon",
       "domains": [
-        "Fury"
+        "Chaos"
       ],
       "attributes": {
         "energy": 3,
@@ -24934,7 +24940,7 @@
       "supertype": null,
       "rarity": "Uncommon",
       "domains": [
-        "Body"
+        "Chaos"
       ],
       "attributes": {
         "energy": 3,
@@ -25032,7 +25038,7 @@
       "supertype": null,
       "rarity": "Rare",
       "domains": [
-        "Fury"
+        "Chaos"
       ],
       "attributes": {
         "energy": 1,
@@ -25238,7 +25244,7 @@
       "supertype": null,
       "rarity": "Rare",
       "domains": [
-        "Fury"
+        "Chaos"
       ],
       "attributes": {
         "energy": 4,
@@ -26137,8 +26143,8 @@
         "might_bonus": null
       },
       "text": {
-        "plain": "[Show Off] a card with Energy cost :rb_energy_7: or more. (As you play this, you may reveal such a card from hand or pick a friendly one.)\nPlay two 1 :rb_might: Recruit unit tokens to your base. If you showed off, play four to your base instead.disa",
-        "rich": "<p>[Show Off] a card with Energy cost :rb_energy_7: or more. (As you play this, you may reveal such a card from hand or pick a friendly one.)<br />Play two 1 :rb_might: Recruit unit tokens to your base. If you showed off, play four to your base instead.disa</p>"
+        "plain": "[Show Off] a card with Energy cost :rb_energy_7: or more. (As you play this, you may reveal such a card from hand or pick a friendly one.)\nPlay two 1 :rb_might: Recruit unit tokens to your base. If you showed off, play four to your base instead.",
+        "rich": "<p>[Show Off] a card with Energy cost :rb_energy_7: or more. (As you play this, you may reveal such a card from hand or pick a friendly one.)<br />Play two 1 :rb_might: Recruit unit tokens to your base. If you showed off, play four to your base instead.</p>"
       },
       "effect": {
         "plain": "",
@@ -26154,7 +26160,7 @@
         "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/18aa7cab082fd0e293260bcf480a1a76d12b64d9-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
-        "alt": "Riftbound Spell: Rousing Display. [Show Off] a card with Energy cost [7] or more. (As you play this, you may reveal such a card from hand or pick a friendly one.)\nPlay two 1 [S] Recruit unit tokens to your base. If you showed off, play four to your base instead.disa",
+        "alt": "Riftbound Spell: Rousing Display. [Show Off] a card with Energy cost [7] or more. (As you play this, you may reveal such a card from hand or pick a friendly one.)\nPlay two 1 [S] Recruit unit tokens to your base. If you showed off, play four to your base instead.",
         "artists": [
           "Kudos Productions"
         ]
@@ -29204,9 +29210,9 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/a6d9ad1a2a165e5e6b5cb1e7d8133e544cf9b0b1-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/799fb79aa116d0430c5268409766205091275dd0-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Packed Amphitheater. Champion units here have +1 [S].",
         "artists": [
           "Fish Art Studio"
@@ -31048,12 +31054,12 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8e49e0b83df68f37a15bf704b83475144fd9ef92-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8fa3f1fe63392c4744152d98ff781497a4d17b74-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Unit: Draven, Vanquisher. When I win a combat, play a Gold gear token exhausted.\nWhen I attack or defend, you may pay [C]. If you do, give me +2 [S] this turn.",
         "artists": [
-          "League Splash Team"
+          "Six More Vodka"
         ]
       },
       "orientation": "portrait"
@@ -37096,7 +37102,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8fb07f0b3c0c697e324fb016f4cf7e4288aa4594-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/08b859c0e21eba5a033f480702bcdd1045f6294b-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Spell: Called Shot. [Action] (Play on your turn or in showdowns.)\n[Repeat] [C] (You may pay the additional cost to repeat this spell's effect.)\nLook at the top 2 cards of your Main Deck. Draw one and recycle the other.",
@@ -41870,9 +41876,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/c1ea4f6f58a62fc2b62647aa3459109e3d10297a-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/0f838b88c6384f3ab0c683f3ed4480390b3a9902-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Emperor's Dais. When you conquer here, you may pay [1] and return a unit you control here to its owner's hand. If you do, play a 2 [S] Sand Soldier unit token here.",
         "artists": [
           "Kudos Productions"
@@ -41919,9 +41925,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/6ad10353e7fc1337d8cc79086f8eaac1c75f5598-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/a12f59eda3e19339ecf4460ade47e27f66cce401-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Forge of the Fluft. While you control this battlefield, friendly legends have \"[T]: Attach an Equipment you control to a unit you control.\"",
         "artists": [
           "Dao Trong Le"
@@ -41968,9 +41974,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/b0c98558fccd68c9ac93cd5b3412c31c68b5ace9-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/3e6ca173ea47ed06cf37bb47bcdaebca08cc60f6-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Forgotten Monument. Players can't score here until their third turn.",
         "artists": [
           "Envar Studio"
@@ -42017,9 +42023,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/3b6438877bd2bd95e7a3a8921ddf6bca26d3fd95-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/04cd7aba48c3aa8ab5485fe49cacf6816e9e7133-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Hall of Legends. When you conquer here, you may pay [1] to ready your legend.",
         "artists": [
           "Kudos Productions"
@@ -42066,9 +42072,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/ff64dcbac9b392d4f6930a7359114aa68aa14ebe-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/1ef9e31c339ac769a8f156f42af2d4203fe79eea-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Marai Spire. While you control this battlefield, friendly [Repeat] costs cost [1] less.",
         "artists": [
           "Envar Studio"
@@ -42115,9 +42121,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/46614658b08563f07cc81a4f4fa4ec8a067710b9-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/407ce1fa98bf451b05e776a3f7e02ef02a6c49c4-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Minefield. When you conquer here, put the top 2 cards of your Main Deck into your trash.",
         "artists": [
           "Kudos Productions"
@@ -42164,9 +42170,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/e228948bc7a6d8ee858fbc0bed3d93a53f467097-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/c79847d59509cb867693d80b9fb36736e023c32c-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Ornn's Forge. While you control this battlefield, the first friendly non-token gear played each turn costs [1] less.",
         "artists": [
           "Envar Studio"
@@ -42213,9 +42219,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/653db9a5f2aead0191c8d61da3d1876fb894b545-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/99f163cee9af5261902be5546ec8b8b26d159b6f-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Power Nexus. When you hold here, you may pay [A][A][A][A] to score 1 point.",
         "artists": [
           "Kudos Productions"
@@ -42262,9 +42268,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/6d820754b197eb5fb2af7567b7a7573e9a076e51-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/f18c022feadd96e0d94a2c933dc76855785f9680-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Ravenbloom Conservatory. When you defend here, reveal the top card of your Main Deck. If it's a spell, put it in your hand. Otherwise, recycle it.",
         "artists": [
           "Will Gist"
@@ -42311,9 +42317,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/a1bde66bccf2786e7c0b9d44fcdcdaa6b59f0328-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/853a79bb8c065d46e9f3994a94f3e8ce4b50d539-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Rockfall Path. Units can't be played here.",
         "artists": [
           "Polar Engine Studio"
@@ -42360,9 +42366,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8b9db30f8eedd5e5463a0fceaeaf90069bce39ae-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/6b67d210bbeba6d4bbe232563e5c0377a8d5521c-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Seat of Power. When you conquer here, draw 1 for each other battlefield you or allies control.",
         "artists": [
           "Kudos Productions"
@@ -42409,9 +42415,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/06f6d17929d19000006cf281d013ecbe1543af0e-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/cd83e91b4579e5e45b2a3d2024be293e1a6d148b-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Sunken Temple. When you conquer here with one or more [Mighty] units, you may pay [1] to draw 1. (A unit is Mighty while it has 5+ [S].)",
         "artists": [
           "Envar Studio"
@@ -42458,9 +42464,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/c395b94a4f78b4e8b0590b56787c33600b18e358-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/1ead44f3af678deae12d78ec747810275262fcca-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: The Papertree. When you hold here, each player channels 1 rune exhausted.",
         "artists": [
           "Kudos Productions"
@@ -42507,9 +42513,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/cb39bf9f8c30d1ed756ba1b83c975a89d3635159-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/895b55ea23b6aecb4496c6fc6768699322abfda7-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Treasure Hoard. When you conquer here, you may pay [1] to play a Gold gear token exhausted.",
         "artists": [
           "Caravan Studio"
@@ -42556,9 +42562,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/6f2b38874a09b3e3df3fe584ea77e84aa5423e37-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/7128008595d043f3d9a8facc33a3b07bdc9553de-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Veiled Temple. When you conquer here, you may ready a friendly gear. If it's an Equipment, you may detach it.",
         "artists": [
           "Kudos Productions"
@@ -53272,7 +53278,7 @@
         "height": 1039,
         "alt": "Riftbound Unit: Pyke, Returned. [Hidden]\n[Backline]\nOnce each turn, when an enemy unit dies while I'm at a battlefield, play a Gold gear token exhausted.",
         "artists": [
-          "Six More Vodka"
+          "League Splash Team"
         ]
       },
       "orientation": "portrait"
@@ -57818,7 +57824,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/94fb0a4944da2427ce615dd2c311a2c9bc781fd2-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/44d426cd5bd3f111e54f0c7084a7375071265306-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Virtuoso. When you play a spell, if you spent [4] or more, you may banish it. Then, if there are four spells banished with me, put each in its trash, channel 4 runes, and draw 1.",
@@ -57922,7 +57928,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/9bfffdcab9899c4b0d94ab31d138edd7d2f8e4f1-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/aec0e73d9c42076c86185836068ba40ab0b1e78e-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Pridestalker. When you play a unit, give a unit +1 [S] this turn.",
@@ -58026,7 +58032,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/75ff8f0b0a4ea110dd4af5b14c23da804481387a-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/0ab188b53f256bf32961123d149d36c0ead5dbd8-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Bloodharbor Ripper. [1], [T]: Return a friendly unit at a battlefield to its owner's hand. Play a Gold gear token exhausted.",
@@ -58130,7 +58136,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/0febae9c611339d9ed65c7ebe43237b5ec42c9a3-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/9c4c7ac5d663afbd66c13fd9e4e308bbc13ded05-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Piltover Enforcer. When you conquer, if you assigned 3 or more excess damage, you may exhaust me to ready a unit.",
@@ -58234,7 +58240,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/8d270600e9ec7472cbb51eb56ad0799b7be38c7b-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/2c346c3688d4955a43dad56a9548e480a5145e5a-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Bashful Bloom. [4], [T]: Play a ready 3 [S] Sprite unit token with [Temporary]. This ability costs [1] less for each friendly unit with [Temporary].",
@@ -58338,7 +58344,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/ebc612b2bf6003be8019930e059f0ac119997bc8-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/7aa8f19677263a8e43e919c08b1c30b03f8c5275-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Wuju Master. [Level 6][>] Your units have +1 [S].\n[Level 11][>] Your units enter ready.",
@@ -58442,7 +58448,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/748c7cb9574c8805d7fdbaba0f2471af06cceae3-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/458edbff83f54275e6a016199f3aac1fdbdedf28-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Gloomist. When you or an ally hold, you may exhaust me to draw 1.",
@@ -58546,7 +58552,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/76283fb4384cf39408489f35d00827e0d5b1f9bb-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/098e80560c1fb5e3792375559631af2c66bfe908-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Green Father. When you conquer or hold, you may exhaust me to replace that battlefield with a Brush battlefield token.",
@@ -58650,7 +58656,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/9782a99fcb36b09adc5d97cdc29595682f26220d-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/3cd6320dd2bbdcc047695d4eb6b758e84c420096-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Scorn of the Moon. [Reaction][>] [T]: [Add] [1]. Spend this Energy only during showdowns.",
@@ -58754,7 +58760,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/78a3153e914b2124cdc918f3134a8087b342caf7-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/d32d4fd8a7b015a2d72e32f2493d6844e48dc697-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Deceiver. When you conquer or hold, you may discard 1 and exhaust me to play a ready Reflection unit token there. It becomes a copy of another unit there. Give it [Temporary].",
@@ -58858,7 +58864,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/e3bff5dc4489376697823d056b42eba7b90566b6-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/f7ff3a2d7c5e5676ceac2a6fbee8d2573316a5da-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Voidreaver. When you win a combat, gain 1 XP.\nSpend 1 XP, [T]: [Buff] a unit.\nSpend 2 XP, [T]: Move an exhausted friendly unit from a battlefield to its base.",
@@ -58962,7 +58968,7 @@
         "overnumbered": true
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/c2b3ae8c4beac316128a8b7b1704a221abedec8e-744x1039.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/0d25b83f512715dedffa08baf18c8398e2e7135c-744x1039.png?accountingTag=RB",
         "width": 744,
         "height": 1039,
         "alt": "Riftbound Legend: Keeper of the Hammer. When you hold, gain 1 XP.\nSpend 3 XP, [T]: Draw 1.",
@@ -59114,9 +59120,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/e44f173629322a4e0c32d3f8902c294d4482ef42-1039x744.png?accountingTag=RB",
-        "width": 1039,
-        "height": 744,
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/cfdfcd7f2e64f31687f159646b54facbf50aa484-744x1039.png?accountingTag=RB",
+        "width": 744,
+        "height": 1039,
         "alt": "Riftbound Battlefield: Baron Pit. (You can't start the game with a token battlefield.)\nUnits can move here from anywhere.",
         "artists": [
           "Fish Art Studio"
@@ -60633,7 +60639,7 @@
         "height": 1039,
         "alt": "Riftbound Unit: Akali, Deadly Weapon. [Empower] [2][C]\nWhen I move, you may deal 1 to a unit at a battlefield I moved to or from. If I'm [Empowered], deal 2 instead.\n[Empowered][>] I have +1 [S]..",
         "artists": [
-          "Wild Rift Splash Team"
+          "League Splash Team"
         ]
       },
       "orientation": "portrait"
@@ -62432,7 +62438,7 @@
       },
       "type": "Unit",
       "supertype": null,
-      "rarity": "Uncommon",
+      "rarity": "Common",
       "domains": [
         "Mind"
       ],
@@ -64814,7 +64820,7 @@
       },
       "type": "Unit",
       "supertype": null,
-      "rarity": "Uncommon",
+      "rarity": "Common",
       "domains": [
         "Chaos"
       ],
@@ -64944,9 +64950,9 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/f42e9286c968db8cd37fb2911617b8c78de7d516-744x1040.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/2874318b39f1dd9d1bf2ed21203795688b788413-744x1039.png?accountingTag=RB",
         "width": 744,
-        "height": 1040,
+        "height": 1039,
         "alt": "Riftbound Unit: Shadowblade Lurker. I cost [2] less for each card with my name in your trash.",
         "artists": [
           "Six More Vodka"
@@ -65224,7 +65230,7 @@
       },
       "type": "Unit",
       "supertype": null,
-      "rarity": "Common",
+      "rarity": "Uncommon",
       "domains": [
         "Chaos"
       ],
@@ -66018,7 +66024,7 @@
         "height": 1039,
         "alt": "Riftbound Unit: Kharox. [Empower] [6][C][C] ([6][C][C]: Empower me. Use only if not Empowered.)\nWhen I become [Empowered], choose an opponent. They [Burn 3]. Then you may do this: Choose a unit in their trash and play it, ignoring its cost. (To Burn 3, they put the top 3 cards of their Main Deck into their trash.)",
         "artists": [
-          "Six More Vodka"
+          "Envar Studio"
         ]
       },
       "orientation": "portrait"
@@ -68381,7 +68387,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/94558ee0292d92126829036d32495cbf702e5391-1039x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/669ab63447b1685d1f7728b0eecc96f60341a26f-1039x744.png?accountingTag=RB",
         "width": 1039,
         "height": 744,
         "alt": "Riftbound Battlefield: Dragon Roost. Any player may pay [A][A] as an additional cost to play a Dragon. If they do, they play it to this battlefield.",
@@ -68430,7 +68436,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/075d4b78c065a96845ac978c86af3a3349cb5501-1039x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/5674bc5bbc98d1beede71c091a80fbb71e48993d-1039x744.png?accountingTag=RB",
         "width": 1039,
         "height": 744,
         "alt": "Riftbound Battlefield: Heisho, Shell of the World. Players ignore [Deflect] while paying for spells and abilities choosing something here.",
@@ -68479,7 +68485,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/afef083faa1f3813e5744a552c9873c798bedfd5-1039x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/ca5dc30345a7565af358955e6a8a3b131fce6b34-1039x744.png?accountingTag=RB",
         "width": 1039,
         "height": 744,
         "alt": "Riftbound Battlefield: Kinkou Temple. Units here with [Tank] have +1 [S].",
@@ -68528,7 +68534,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/55f6fec944c489010464cb554c4661d94518fa75-1039x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/7b85c2ce82f989c8a2add83a1d69f02d60549c4c-1039x744.png?accountingTag=RB",
         "width": 1039,
         "height": 744,
         "alt": "Riftbound Battlefield: Mystic Vortex. During showdowns here, cards with [Reaction] cost [A] more to play. (Hidden cards have [Reaction].)",
@@ -68577,7 +68583,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/0cc432b51e80d1734529ef323e601e62e202c2b1-1039x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/332a4222d06bbf62112cf6ec2e0dddd30a2f8e75-1039x744.png?accountingTag=RB",
         "width": 1039,
         "height": 744,
         "alt": "Riftbound Battlefield: Piltovan Forge. While you control this battlefield, the first friendly gear activated ability played each turn costs [1] less.",
@@ -68626,7 +68632,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/a994ae712cdefcbdaf263fbb6ab0723d0f678e99-1039x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/26fb2b4f8390050f3b94fc9c854f92309ddc97bd-1039x744.png?accountingTag=RB",
         "width": 1039,
         "height": 744,
         "alt": "Riftbound Battlefield: Protective Sands. When you conquer here, if you control 4 or fewer runes, you may pay [1] to draw 1.",
@@ -68675,7 +68681,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/47402ed9d5eebb9e38176315bdaf1a556845eef7-1039x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/e1008408d8e01e850740d8a594600318955249b3-1039x744.png?accountingTag=RB",
         "width": 1039,
         "height": 744,
         "alt": "Riftbound Battlefield: Risen Altar. [Empower] costs of your units here cost [1] or [A] less.",
@@ -68773,7 +68779,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/635a3a0b724a2cfc11938ecbc1d8abddd89d3436-1039x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/a79f17d59adb611a2af8f2c0c97176396a9b6d42-1039x744.png?accountingTag=RB",
         "width": 1039,
         "height": 744,
         "alt": "Riftbound Battlefield: Shadow Temple. When you hold here, [Burn 3]. (Put the top 3 cards of your Main Deck into your trash.)",
@@ -68822,7 +68828,7 @@
         "overnumbered": false
       },
       "image": {
-        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/5521aac82f036f1070326c743a9f653955d67bb9-1039x744.png?accountingTag=RB",
+        "url": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/2d6a58b357d4233253d2dc620856669a986fa1c7-1039x744.png?accountingTag=RB",
         "width": 1039,
         "height": 744,
         "alt": "Riftbound Battlefield: Threshold of the Gray. When combat starts here, the attacker and defender each [Add] [1].",
@@ -70634,7 +70640,7 @@
         "height": 1040,
         "alt": "Riftbound Legend: Soul's Reflection. When you empower something else, empower me.\nDisempower me, [T]: Give a unit at a battlefield -2 [S] this turn.",
         "artists": [
-          "Envar Studio"
+          "Minji Kim"
         ]
       },
       "orientation": "portrait"
@@ -70686,7 +70692,7 @@
         "height": 1039,
         "alt": "Riftbound Legend: Soul's Reflection. When you empower something else, empower me.\nDisempower me, [T]: Give a unit at a battlefield -2 [S] this turn.",
         "artists": [
-          "Envar Studio"
+          "Minji Kim"
         ]
       },
       "orientation": "portrait"
@@ -71498,7 +71504,7 @@
         "height": 1039,
         "alt": "Riftbound Unit: Lux, Crownguard. [T]: [Reaction] — [Add] [2]. Spend this Energy only to play spells.",
         "artists": [
-          "Envar Studio"
+          "Wild Rift Splash Team"
         ]
       },
       "orientation": "portrait"
