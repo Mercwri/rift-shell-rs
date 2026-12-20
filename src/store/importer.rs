@@ -154,7 +154,7 @@ mod tests {
     const SNAPSHOT: &str = r#"{
       "schema_version": 1, "locale": "en_US", "fetched_at": "2026-10-26T20:27:52.627Z",
       "total": 4,
-      "sets": [{"id": "OGN", "name": "Origins", "collector_number_max": 298, "known_printings": 4}],
+      "sets": [{"id": "LGC", "name": "Legacy", "collector_number_max": 239, "known_printings": 0}, {"id": "OGN", "name": "Origins", "collector_number_max": 298, "known_printings": 4}],
       "cards": [
         {"id": "ogn-247-298", "gallery_id": "ogn-247-298", "public_code": "OGN-247/298",
          "collector_number": 247, "name": "Daughter of the Void", "subtitle": null,
@@ -325,7 +325,9 @@ mod tests {
         assert_eq!(scorcher.types, vec![CardType::Spell]);
         assert_eq!(scorcher.might, Some(0));
         assert_eq!(scorcher.image.artists, vec!["B", "C"]);
-        assert_eq!(store.get_all_sets().unwrap()[0].name, "Origins");
+        let sets = store.get_all_sets().unwrap();
+        assert_eq!(sets.len(), 1, "a set with no printings isn't listed");
+        assert_eq!(sets[0].name, "Origins");
         assert_eq!(store.get_all_champions().unwrap(), vec!["Kai'Sa"]);
         assert_eq!(legend.display_name, "Kai'Sa, Daughter of the Void");
         // Decklists may name a legend in full or by its title alone.

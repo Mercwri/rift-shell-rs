@@ -262,10 +262,14 @@ impl Store {
             .context("find card by name")
     }
 
-    /// Returns all known card sets, in the card data's order.
+    /// Returns the card sets that have printings, in the card data's
+    /// order. Riot lists sets before their cards are out (Legacy, for
+    /// one); those are left out, as there's nothing in them to pick.
     pub fn get_all_sets(&self) -> Result<Vec<CardSet>> {
         let mut stmt = self.conn.prepare(
-            "SELECT code, name, collector_number_max FROM card_sets ORDER BY sort_order, code",
+            "SELECT code, name, collector_number_max FROM card_sets s \
+             WHERE EXISTS (SELECT 1 FROM cards c WHERE c.set_code = s.code) \
+             ORDER BY sort_order, code",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(CardSet {
