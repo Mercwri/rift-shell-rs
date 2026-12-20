@@ -9,8 +9,8 @@ use super::text::{plain, range, title};
 use crate::models::deckcode::{CodeDeck, encode};
 use crate::models::{
     Board, Card, CardFilter, CardQuery, CardType, Deck, DeckValue, Delta, Domain, Rarity,
-    SortField, SortOrder, ValidationResult, Zone, chosen_champion, domain_identity, legend,
-    settle_champion, settle_tokens, validate_deck,
+    SortField, SortOrder, StorageBox, ValidationResult, Zone, boxed_totals, chosen_champion,
+    domain_identity, fill_plan, free_copies, legend, settle_champion, settle_tokens, validate_deck,
 };
 use crate::stats::{self, Segment};
 use crate::store::Store;
@@ -38,6 +38,10 @@ pub fn list() -> Vec<Value> {
         "enum": ["main", "sideboard"],
         "default": "main",
         "description": "main: the legend, main deck, battlefields and runes. sideboard: up to 10 main deck cards swapped in between games",
+    });
+    let storage_box = json!({
+        "type": "string",
+        "description": "A storage box's name (or the start of it, if only one box matches) or id",
     });
     let quantity = json!({ "type": "integer", "minimum": 1, "maximum": 12, "default": 1 });
     let stat = |what: &str| {
@@ -79,7 +83,7 @@ pub fn list() -> Vec<Value> {
         tool(
             "get_card",
             "Get a card",
-            "Everything about one card: stats, rules text, tags, champion, ban status, latest price, copies owned and its other printings.",
+            "Everything about one card: stats, rules text, tags, champion, ban status, latest price, copies owned, which storage boxes hold them, and its other printings.",
             json!({ "card": card }),
             &["card"],
             Hint::ReadOnly,
@@ -202,6 +206,75 @@ pub fn list() -> Vec<Value> {
             Hint::Writes,
         ),
         tool(
+            "list_boxes",
+            "List storage boxes",
+            "Every storage box (a deck box, binder or any container holding owned cards), oldest first, with the deck it holds if any, how many copies are in it and, for a box holding a deck, how many of the deck's cards it still lacks. Also counts the copies owned but in no box (unassigned).",
+            json!({}),
+            &[],
+            Hint::ReadOnly,
+        ),
+        tool(
+            "get_box",
+            "Get a storage box",
+            "The printings in a storage box and how many of each. For a box holding a deck, also what the deck uses against what's in the box, counted by card name so any printing counts, and how many are still missing. Without a box, the copies owned but in no box.",
+            json!({ "box": storage_box }),
+            &[],
+            Hint::ReadOnly,
+        ),
+        tool(
+            "create_box",
+            "Create a storage box",
+            "Creates an empty storage box. Names are unique, ignoring case. With a deck, the box holds that deck (fill_box then fills it).",
+            json!({ "name": { "type": "string" }, "deck": deck }),
+            &["name"],
+            Hint::Writes,
+        ),
+        tool(
+            "rename_box",
+            "Rename a storage box",
+            "Renames a storage box.",
+            json!({ "box": storage_box, "name": { "type": "string" } }),
+            &["box", "name"],
+            Hint::Writes,
+        ),
+        tool(
+            "delete_box",
+            "Delete a storage box",
+            "Deletes a storage box. Its copies stay in the collection, unassigned.",
+            json!({ "box": storage_box }),
+            &["box"],
+            Hint::Destructive,
+        ),
+        tool(
+            "link_box",
+            "Link a box to a deck",
+            "Names the deck a storage box holds, or, without a deck, unlinks it. The box's cards don't change.",
+            json!({ "box": storage_box, "deck": deck }),
+            &["box"],
+            Hint::Writes,
+        ),
+        tool(
+            "put_in_box",
+            "Put cards in a box",
+            "Changes how many copies of a printing are in a storage box: set an exact count, or add (or, negative, take out) some. Every box together holds no more copies of a printing than are owned, so only unassigned copies can go in; a printing not owned at all is counted owned as it goes in, as the app does. Copies taken out become unassigned.",
+            json!({
+                "box": storage_box,
+                "card": card,
+                "set": { "type": "integer", "minimum": 0, "description": "Have exactly this many in the box" },
+                "add": { "type": "integer", "description": "Put this many more in (negative: take out)" },
+            }),
+            &["box", "card"],
+            Hint::Writes,
+        ),
+        tool(
+            "fill_box",
+            "Fill a box from its deck",
+            "Moves unassigned copies into a storage box until it holds what its deck uses, the deck's own printings first, then any other printing of the same card. What isn't owned, or is in other boxes, is left missing and listed.",
+            json!({ "box": storage_box }),
+            &["box"],
+            Hint::Writes,
+        ),
+        tool(
             "price_history",
             "Price history",
             "A printing's TCGplayer market price on every day recorded, in US dollars. Prices are only there once the app has fetched them (:updateprices).",
@@ -271,6 +344,14 @@ pub fn call(store: &mut Store, name: &str, args: &Value) -> Option<Result<Value>
         "get_collection" => get_collection(store, &a),
         "update_collection" => update_collection(store, &a),
         "price_history" => price_history(store, &a),
+        "list_boxes" => list_boxes(store),
+        "get_box" => get_box(store, &a),
+        "create_box" => create_box(store, &a),
+        "rename_box" => rename_box(store, &a),
+        "delete_box" => delete_box(store, &a),
+        "link_box" => link_box(store, &a),
+        "put_in_box" => put_in_box(store, &a),
+        "fill_box" => fill_box(store, &a),
         _ => return None,
     })
 }
@@ -530,6 +611,13 @@ fn get_card(store: &Store, a: &Args) -> Result<Value> {
     })?;
     let mut v = card_summary(&card);
     let o = v.as_object_mut().expect("a card summary is an object");
+    let in_boxes: Vec<Value> = store
+        .list_boxes()?
+        .iter()
+        .filter(|b| b.count(&card.public_code) > 0)
+        .map(|b| json!({ "box": b.name, "copies": b.count(&card.public_code) }))
+        .collect();
+    o.insert("in_boxes".into(), json!(in_boxes));
     o.insert("set_name".into(), json!(card.set.name));
     o.insert("tags".into(), json!(card.tags));
     if let Some(p) = &card.price {
@@ -587,33 +675,52 @@ fn price_history(store: &Store, a: &Args) -> Result<Value> {
 
 // ── Decks ──────────────────────────────────────────────────────────────
 
-/// The deck `r` names: its id, its exact name, else the only deck whose
-/// name starts with (or contains) it, ignoring case.
-fn deck_by_ref(store: &Store, r: &str) -> Result<Deck> {
+/// The item `r` names among `items`: its id, its exact name, else the only
+/// one whose name starts with (or contains) it, ignoring case. `what` and
+/// `plural` name the kind of item, for errors.
+fn by_ref<T: Clone>(
+    items: &[T],
+    r: &str,
+    id_name: fn(&T) -> (&str, &str),
+    (what, plural): (&str, &str),
+) -> Result<T> {
     let r = r.trim();
-    let decks = store.list_decks()?;
     let lower = r.to_lowercase();
-    let pick = |f: &dyn Fn(&Deck) -> bool| decks.iter().filter(|d| f(d)).collect::<Vec<_>>();
+    let name = |t: &T| id_name(t).1.to_lowercase();
+    let pick = |f: &dyn Fn(&T) -> bool| items.iter().filter(|t| f(t)).collect::<Vec<_>>();
     for found in [
-        pick(&|d| d.id == r || d.name == r),
-        pick(&|d| d.name.to_lowercase() == lower),
-        pick(&|d| d.name.to_lowercase().starts_with(&lower)),
-        pick(&|d| d.name.to_lowercase().contains(&lower)),
+        pick(&|t| id_name(t).0 == r || id_name(t).1 == r),
+        pick(&|t| name(t) == lower),
+        pick(&|t| name(t).starts_with(&lower)),
+        pick(&|t| name(t).contains(&lower)),
     ] {
         match found.as_slice() {
             [] => continue,
-            [d] => return Ok((*d).clone()),
+            [t] => return Ok((*t).clone()),
             many => {
-                let names: Vec<&str> = many.iter().map(|d| d.name.as_str()).collect();
-                bail!("more than one deck matches \"{r}\": {}", names.join(", "));
+                let names: Vec<&str> = many.iter().map(|t| id_name(t).1).collect();
+                bail!("more than one {what} matches \"{r}\": {}", names.join(", "));
             }
         }
     }
-    let names: Vec<&str> = decks.iter().map(|d| d.name.as_str()).collect();
+    let names: Vec<&str> = items.iter().map(|t| id_name(t).1).collect();
     if names.is_empty() {
-        bail!("no deck named \"{r}\": there are no decks yet");
+        bail!("no {what} named \"{r}\": there are no {plural} yet");
     }
-    bail!("no deck named \"{r}\": the decks are {}", names.join(", "))
+    bail!(
+        "no {what} named \"{r}\": the {plural} are {}",
+        names.join(", ")
+    )
+}
+
+/// The deck `r` names (see [`by_ref`]).
+fn deck_by_ref(store: &Store, r: &str) -> Result<Deck> {
+    by_ref(
+        &store.list_decks()?,
+        r,
+        |d| (&d.id, &d.name),
+        ("deck", "decks"),
+    )
 }
 
 fn find_deck(store: &Store, a: &Args) -> Result<Deck> {
@@ -1050,5 +1157,259 @@ fn update_collection(store: &mut Store, a: &Args) -> Result<Value> {
         "name": card.display_name,
         "owned_before": before,
         "owned": after,
+    }))
+}
+
+// ── Storage boxes ──────────────────────────────────────────────────────
+
+/// The box `r` names (see [`by_ref`]), with its contents.
+fn box_by_ref(boxes: &[StorageBox], r: &str) -> Result<StorageBox> {
+    by_ref(boxes, r, |b| (&b.id, &b.name), ("box", "boxes"))
+}
+
+fn find_box(store: &Store, a: &Args) -> Result<StorageBox> {
+    box_by_ref(&store.list_boxes()?, a.required("box")?)
+}
+
+/// The deck a box holds, if it names one that still exists.
+fn box_deck(decks: &[Deck], b: &StorageBox) -> Option<Deck> {
+    (!b.deck_id.is_empty())
+        .then(|| decks.iter().find(|d| d.id == b.deck_id).cloned())
+        .flatten()
+}
+
+/// Cards by code, for every printing in `held` and in `deck`.
+fn names_for(
+    store: &Store,
+    held: &HashMap<String, i32>,
+    deck: Option<&Deck>,
+) -> Result<HashMap<String, Card>> {
+    let mut codes: Vec<String> = held.keys().cloned().collect();
+    if let Some(d) = deck {
+        codes.extend(d.unique_codes());
+    }
+    store.get_cards_by_code_map(&codes)
+}
+
+fn name_of<'a>(cards: &'a HashMap<String, Card>) -> impl Fn(&str) -> Option<&'a str> {
+    |code| cards.get(code).map(|c| c.display_name.as_str())
+}
+
+/// Printings and copies, sorted by code.
+fn copies_json(held: &HashMap<String, i32>, cards: &HashMap<String, Card>) -> Value {
+    let mut codes: Vec<&String> = held.keys().collect();
+    codes.sort();
+    json!(
+        codes
+            .into_iter()
+            .map(|code| json!({
+                "code": code,
+                "name": cards.get(code).map(|c| c.display_name.as_str()),
+                "copies": held[code],
+            }))
+            .collect::<Vec<_>>()
+    )
+}
+
+/// What `deck` uses against what's in a box.
+fn box_needs(deck: &Deck, held: &HashMap<String, i32>, cards: &HashMap<String, Card>) -> Delta {
+    Delta::new(deck, held, name_of(cards))
+}
+
+fn list_boxes(store: &Store) -> Result<Value> {
+    let boxes = store.list_boxes()?;
+    let decks = store.list_decks()?;
+    let free = free_copies(&store.get_collection()?, &boxed_totals(&boxes));
+    let list: Vec<Value> = boxes
+        .iter()
+        .map(|b| {
+            let deck = box_deck(&decks, b);
+            let mut v = json!({
+                "id": b.id,
+                "name": b.name,
+                "deck": deck.as_ref().map(|d| &d.name),
+                "printings": b.cards.len(),
+                "copies": b.total(),
+            });
+            if let Some(d) = &deck {
+                let cards = names_for(store, &b.cards, Some(d)).unwrap_or_default();
+                v["copies_missing"] = json!(box_needs(d, &b.cards, &cards).short());
+            }
+            v
+        })
+        .collect();
+    Ok(json!({
+        "boxes": list,
+        "unassigned": {
+            "printings": free.len(),
+            "copies": free.values().sum::<i32>(),
+        },
+    }))
+}
+
+fn get_box(store: &Store, a: &Args) -> Result<Value> {
+    let boxes = store.list_boxes()?;
+    let Some(r) = a.str("box")?.filter(|s| !s.trim().is_empty()) else {
+        let free = free_copies(&store.get_collection()?, &boxed_totals(&boxes));
+        let cards = names_for(store, &free, None)?;
+        return Ok(json!({
+            "box": null,
+            "unassigned": true,
+            "copies": free.values().sum::<i32>(),
+            "cards": copies_json(&free, &cards),
+        }));
+    };
+    let b = box_by_ref(&boxes, r)?;
+    box_json(store, &b)
+}
+
+fn box_json(store: &Store, b: &StorageBox) -> Result<Value> {
+    let deck = box_deck(&store.list_decks()?, b);
+    let cards = names_for(store, &b.cards, deck.as_ref())?;
+    let mut v = json!({
+        "id": b.id,
+        "name": b.name,
+        "deck": deck.as_ref().map(|d| &d.name),
+        "copies": b.total(),
+        "cards": copies_json(&b.cards, &cards),
+    });
+    if let Some(d) = &deck {
+        let needs = box_needs(d, &b.cards, &cards);
+        v["deck_cards"] = json!(
+            needs
+                .needs
+                .iter()
+                .map(|n| json!({
+                    "name": n.name,
+                    "needed": n.needed,
+                    "in_sideboard": n.sideboard,
+                    "in_box": n.owned,
+                    "missing": n.short(),
+                }))
+                .collect::<Vec<_>>()
+        );
+        v["copies_needed"] = json!(needs.needed());
+        v["copies_missing"] = json!(needs.short());
+    }
+    Ok(v)
+}
+
+fn create_box(store: &mut Store, a: &Args) -> Result<Value> {
+    let name = a.required("name")?;
+    // Find the deck first, so a bad one creates no box.
+    let deck = a.str("deck")?.map(|r| deck_by_ref(store, r)).transpose()?;
+    let mut b = store.create_box(name)?;
+    if let Some(d) = &deck {
+        store.link_box(&b.id, &d.id)?;
+        b.deck_id = d.id.clone();
+    }
+    box_json(store, &b)
+}
+
+fn rename_box(store: &mut Store, a: &Args) -> Result<Value> {
+    let b = find_box(store, a)?;
+    let name = a.required("name")?.trim();
+    store.rename_box(&b.id, name)?;
+    Ok(json!({ "id": b.id, "old_name": b.name, "name": name }))
+}
+
+fn delete_box(store: &mut Store, a: &Args) -> Result<Value> {
+    let b = find_box(store, a)?;
+    store.delete_box(&b.id)?;
+    Ok(json!({ "deleted": b.name, "id": b.id, "copies_unassigned": b.total() }))
+}
+
+fn link_box(store: &mut Store, a: &Args) -> Result<Value> {
+    let mut b = find_box(store, a)?;
+    let deck = a.str("deck")?.map(|r| deck_by_ref(store, r)).transpose()?;
+    b.deck_id = deck.map(|d| d.id).unwrap_or_default();
+    store.link_box(&b.id, &b.deck_id)?;
+    box_json(store, &b)
+}
+
+fn put_in_box(store: &mut Store, a: &Args) -> Result<Value> {
+    let b = find_box(store, a)?;
+    let card = load_card(store, a.required("card")?)?;
+    let code = card.public_code;
+    let before = b.count(&code);
+    let after = match (a.int("set")?, a.int("add")?) {
+        (Some(n), None) => n,
+        (None, Some(d)) => i64::from(before) + d,
+        (Some(_), Some(_)) => bail!("give set or add, not both"),
+        (None, None) => bail!("give set (an exact count) or add (a change)"),
+    };
+    if after < 0 {
+        bail!("only {before} of {code} are in \"{}\"", b.name);
+    }
+    let after = i32::try_from(after).map_err(|_| anyhow!("that's too many"))?;
+    // As the app does: a printing not owned at all is in hand to be boxed,
+    // so the copies going in are counted owned.
+    let owned = store.get_collection()?.get(&code).copied().unwrap_or(0);
+    let newly_owned = if owned == 0 && after > before {
+        after
+    } else {
+        0
+    };
+    if newly_owned > 0 {
+        store.set_owned(&code, newly_owned)?;
+    }
+    if let Err(e) = store.set_boxed(&b.id, &code, after) {
+        if newly_owned > 0 {
+            store.set_owned(&code, 0)?;
+        }
+        return Err(e);
+    }
+    let mut v = json!({
+        "box": b.name,
+        "code": code,
+        "name": card.display_name,
+        "in_box_before": before,
+        "in_box": after,
+    });
+    if newly_owned > 0 {
+        v["newly_owned"] = json!(newly_owned);
+    }
+    Ok(v)
+}
+
+fn fill_box(store: &mut Store, a: &Args) -> Result<Value> {
+    let boxes = store.list_boxes()?;
+    let mut b = box_by_ref(&boxes, a.required("box")?)?;
+    let Some(deck) = box_deck(&store.list_decks()?, &b) else {
+        bail!("\"{}\" holds no deck: link_box names one", b.name);
+    };
+    let owned = store.get_collection()?;
+    let free = free_copies(&owned, &boxed_totals(&boxes));
+    let mut codes: Vec<String> = free.keys().cloned().collect();
+    codes.extend(b.cards.keys().cloned());
+    codes.extend(deck.unique_codes());
+    let cards = store.get_cards_by_code_map(&codes)?;
+    let plan = fill_plan(&deck, &b.cards, &free, name_of(&cards));
+    if !plan.is_empty() {
+        store.add_to_box(&b.id, &plan)?;
+    }
+    for (code, n) in &plan {
+        *b.cards.entry(code.clone()).or_default() += n;
+    }
+    let needs = box_needs(&deck, &b.cards, &cards);
+    Ok(json!({
+        "box": b.name,
+        "deck": deck.name,
+        "moved": plan.iter().map(|(_, n)| n).sum::<i32>(),
+        "moved_cards": plan
+            .iter()
+            .map(|(code, n)| json!({
+                "code": code,
+                "name": cards.get(code).map(|c| c.display_name.as_str()),
+                "copies": n,
+            }))
+            .collect::<Vec<_>>(),
+        "copies_missing": needs.short(),
+        "missing": needs
+            .needs
+            .iter()
+            .filter(|n| n.short() > 0)
+            .map(|n| json!({ "name": n.name, "missing": n.short() }))
+            .collect::<Vec<_>>(),
     }))
 }

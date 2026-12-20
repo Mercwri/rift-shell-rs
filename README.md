@@ -11,7 +11,7 @@ The interface follows Neovim conventions: a tabline, split windows with winbars,
 - **Analyse decks**: energy and power curves by domain, opening-hand odds and sample hands.
 - **Track your collection**, what each deck still needs, and which storage box your cards are in.
 - **Follow prices** from TCGplayer, with a history and price graphs.
-- **Use it from AI tools** like Claude over MCP: search cards, build and analyse decks, and update the collection.
+- **Use it from AI tools** like Claude over MCP: search cards, build and analyse decks, update the collection and sort cards into boxes.
 - **Sync** decks, the collection and boxes between machines through Cloudflare D1.
 
 ## Quick start

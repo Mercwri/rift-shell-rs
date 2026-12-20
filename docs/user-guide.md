@@ -143,7 +143,7 @@ Sync copies the whole set of decks, collection and boxes one way; it doesn't mer
 
 ## Using rift-shell from AI tools (MCP)
 
-`rift-shell mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude and other AI tools that speak MCP can search the cards, build and analyse decks and keep the collection up to date, on the same database as the app. Ask, say, "build me a Fury/Chaos Jinx deck from the cards I own" or "what does my Vex deck still need?".
+`rift-shell mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude and other AI tools that speak MCP can search the cards, build and analyse decks, keep the collection up to date and sort it into storage boxes, as the Assignments view does, on the same database as the app. Ask, say, "build me a Fury/Chaos Jinx deck from the cards I own", "what does my Vex deck still need?" or "make a box for my Vex deck and fill it".
 
 The AI tool starts the server itself. Point it at the `rift-shell` program with the argument `mcp`:
 

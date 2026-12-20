@@ -1,6 +1,7 @@
 //! `rift-shell mcp`: a [Model Context Protocol](https://modelcontextprotocol.io)
 //! server over stdio, so Claude and other AI tools can search the cards,
-//! build and analyse decks, and read or update the collection.
+//! build and analyse decks, read or update the collection, and keep track
+//! of which storage boxes hold the cards.
 //!
 //! The transport is newline-delimited JSON-RPC 2.0 on stdin and stdout;
 //! anything else the server has to say goes to stderr. It works on the same
@@ -30,7 +31,9 @@ battlefields with different names; a sideboard of at most 10 main deck cards; no
 cards. add_cards refuses a copy that would itself break a rule and says why. Energy and power are \
 separate costs: energy is generic, power is paid with runes of the card's domain. In card text, \
 [2] is an energy cost, [Fury] a rune of that domain, [Any rune] any rune, [Might] might, [Exhaust] \
-exhausting the card.";
+exhausting the card. Storage boxes (deck boxes, binders) record where owned copies physically are: \
+every box together holds no more copies of a printing than are owned, and the rest are unassigned. \
+A box may hold a deck, and fill_box then fills it from the unassigned copies.";
 
 /// A JSON-RPC error.
 struct RpcError {

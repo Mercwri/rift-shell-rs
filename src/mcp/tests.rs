@@ -372,3 +372,117 @@ fn values_decks_at_the_latest_prices() {
     let a = call(&mut s, "analyze_deck", json!({ "deck": "Vex" })).unwrap();
     assert_eq!(a["value"], expected);
 }
+
+#[test]
+fn keeps_cards_in_storage_boxes() {
+    let mut s = server();
+    vex(&mut s);
+    call(
+        &mut s,
+        "update_collection",
+        json!({ "card": "Calm Rune", "set": 4 }),
+    )
+    .unwrap();
+
+    // A box linked to the deck at creation; a bad deck creates no box.
+    assert!(
+        call(&mut s, "create_box", json!({ "name": "X", "deck": "nope" }))
+            .unwrap_err()
+            .contains("no deck named")
+    );
+    let b = call(
+        &mut s,
+        "create_box",
+        json!({ "name": "Vex box", "deck": "vex" }),
+    )
+    .unwrap();
+    assert_eq!(
+        (b["deck"].clone(), b["copies"].clone()),
+        (json!("Vex"), json!(0))
+    );
+    assert_eq!(b["copies_needed"], 66);
+    call(&mut s, "create_box", json!({ "name": "Binder" })).unwrap();
+    assert!(
+        call(&mut s, "create_box", json!({ "name": "binder" }))
+            .unwrap_err()
+            .contains("already a box")
+    );
+
+    // Filling takes the free copies; the rest is missing.
+    let f = call(&mut s, "fill_box", json!({ "box": "vex" })).unwrap();
+    assert_eq!(f["moved"], 4);
+    assert_eq!(f["copies_missing"], 62);
+    assert!(
+        call(&mut s, "fill_box", json!({ "box": "Binder" }))
+            .unwrap_err()
+            .contains("holds no deck")
+    );
+
+    // No copies are free now; taking some out frees them.
+    assert!(
+        call(
+            &mut s,
+            "put_in_box",
+            json!({ "box": "Binder", "card": "Calm Rune", "add": 1 })
+        )
+        .unwrap_err()
+        .contains("only 0 free")
+    );
+    let p = call(
+        &mut s,
+        "put_in_box",
+        json!({ "box": "Vex box", "card": "Calm Rune", "set": 3 }),
+    )
+    .unwrap();
+    assert_eq!(
+        (p["in_box_before"].clone(), p["in_box"].clone()),
+        (json!(4), json!(3))
+    );
+    let free = call(&mut s, "get_box", json!({})).unwrap();
+    assert_eq!(free["copies"], 1);
+    call(
+        &mut s,
+        "put_in_box",
+        json!({ "box": "Binder", "card": "Calm Rune", "add": 1 }),
+    )
+    .unwrap();
+
+    // A printing not owned is counted owned as it goes in.
+    let p = call(
+        &mut s,
+        "put_in_box",
+        json!({ "box": "Binder", "card": "OGN-030/298", "add": 2 }),
+    )
+    .unwrap();
+    assert_eq!(p["newly_owned"], 2);
+    let c = call(&mut s, "get_card", json!({ "card": "OGN-030/298" })).unwrap();
+    assert_eq!(c["owned"], 2);
+    assert_eq!(c["in_boxes"], json!([{ "box": "Binder", "copies": 2 }]));
+
+    let l = call(&mut s, "list_boxes", json!({})).unwrap();
+    assert_eq!(l["boxes"][0]["name"], "Vex box");
+    assert_eq!(l["boxes"][0]["copies_missing"], 63);
+    assert_eq!(l["boxes"][1]["copies"], 3);
+    assert_eq!(l["unassigned"]["copies"], 0);
+
+    call(&mut s, "link_box", json!({ "box": "Vex box" })).unwrap();
+    call(
+        &mut s,
+        "rename_box",
+        json!({ "box": "Vex box", "name": "Spare runes" }),
+    )
+    .unwrap();
+    let b = call(&mut s, "get_box", json!({ "box": "spare" })).unwrap();
+    assert_eq!(b["deck"], Value::Null);
+    assert!(b.get("copies_missing").is_none());
+
+    // Deleting a box unassigns its copies.
+    let d = call(&mut s, "delete_box", json!({ "box": "Binder" })).unwrap();
+    assert_eq!(d["copies_unassigned"], 3);
+    assert_eq!(call(&mut s, "get_box", json!({})).unwrap()["copies"], 3);
+    assert!(
+        call(&mut s, "get_box", json!({ "box": "Binder" }))
+            .unwrap_err()
+            .contains("the boxes are Spare runes")
+    );
+}
