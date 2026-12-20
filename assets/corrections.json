@@ -1,8 +1,110 @@
 [
   {
+    "code": "RAD-003/167",
+    "name": "Bilgewater Tracker",
+    "domains": ["Fury"],
+    "reason": "Riot's gallery lists it as Body; the printed card is Fury (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-006/167",
+    "name": "Scorched Earth",
+    "domains": ["Fury"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Fury (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-009/167",
+    "name": "Antagonistic Apparatus",
+    "domains": ["Fury"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Fury (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-022/167",
+    "name": "Whirling Twirligig",
+    "domains": ["Fury"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Fury (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-026/167",
+    "name": "Entrenched Boar",
+    "domains": ["Calm"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Calm (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-041/167",
+    "name": "Hush",
+    "domains": ["Calm"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Calm (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-047/167",
+    "name": "Fanfare",
+    "domains": ["Mind"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Mind (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-049/167",
+    "name": "Industrious Mechsmith",
+    "domains": ["Mind"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Mind (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-059/167",
+    "name": "Supernova",
+    "domains": ["Mind"],
+    "reason": "Riot's gallery lists it as Order; the printed card is Mind (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-062/167",
+    "name": "Gravity Field",
+    "domains": ["Mind"],
+    "reason": "Riot's gallery lists it as Calm; the printed card is Mind (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-071/167",
+    "name": "Nazuman Ntofo",
+    "domains": ["Body"],
+    "reason": "Riot's gallery lists it as Order; the printed card is Body (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-104/167",
+    "name": "Pitiless Stalker",
+    "domains": ["Chaos"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Chaos (frame and domain symbol on Riot's own card image)."
+  },
+  {
     "code": "RAD-106/167",
     "name": "The Good Stuff",
     "domains": ["Chaos"],
     "reason": "Riot's gallery lists it as Body; the printed card is Chaos (frame and domain symbol), as card databases and tournament decklists agree."
+  },
+  {
+    "code": "RAD-108/167",
+    "name": "Bushwhack Trap",
+    "domains": ["Chaos"],
+    "reason": "Riot's gallery lists it as Fury; the printed card is Chaos (frame and domain symbol), as card databases and tournament decklists agree."
+  },
+  {
+    "code": "RAD-121/167",
+    "name": "One-Two Punch",
+    "domains": ["Order"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Order (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-123/167",
+    "name": "Protector's Shield",
+    "domains": ["Order"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Order (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-124/167",
+    "name": "Burn Away",
+    "domains": ["Order"],
+    "reason": "Riot's gallery lists it as Body; the printed card is Order (frame and domain symbol on Riot's own card image)."
+  },
+  {
+    "code": "RAD-134/167",
+    "name": "Raucous Anthem",
+    "domains": ["Order"],
+    "reason": "Riot's gallery gives it no domain; the printed card is Order (frame and domain symbol on Riot's own card image)."
   }
 ]
